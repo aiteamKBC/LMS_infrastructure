@@ -5,12 +5,14 @@ on:
     paths:
       - infrastructure/scripts/**
       - infrastructure/*.tf
+      - infrastructure/tutor_video_processor/**
       - .github/workflows/infrastructure-scripts.yml
   push:
     branches: [main]
     paths:
       - infrastructure/scripts/**
       - infrastructure/*.tf
+      - infrastructure/tutor_video_processor/**
       - .github/workflows/infrastructure-scripts.yml
 
 permissions:
@@ -40,3 +42,17 @@ jobs:
         run: terraform init -backend=false -input=false -lockfile=readonly
       - name: Validate infrastructure without planning or applying
         run: terraform validate -no-color
+
+  processor-terraform-validation:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infrastructure/tutor_video_processor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+      - run: terraform fmt -check
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate -no-color
