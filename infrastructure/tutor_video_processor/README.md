@@ -12,12 +12,16 @@ portraits and illustrations in slides may remain, while the existing approved
 layout, participant-strip exclusion, verified-camera selection and unknown-layout
 slates remain in force. `release_commit` selects the exact reviewed CI/CD release
 tag, resolved to an immutable ECR digest during planning. The default is the
-merged source PR #865 release, including the #862 portrait policy, #863 stricter
-cache-retry protection and explicit attendance aliases for eligible lecturers.
+merged source PR #868 release, including the #862 portrait policy, #863 stricter
+cache-retry protection and #865 explicit attendance aliases for eligible lecturers.
 Those aliases require an operator selection and directory/member validation;
 additional Microsoft emails are never automatically trusted. No mutable staging
 image tag is used for this task.
 The processor alone receives `TUTOR_VIDEO_ALLOW_SHARED_CONTENT_FACES=true`.
+In this explicit allow mode, the processor skips slide face scans whose result
+cannot change the decision. Camera identity checks and layout/participant-pixel
+exclusion remain independent. Receipts mark this scan `skipped_by_policy` and
+leave the unmeasured face sample count null. Strict mode still runs its scan.
 Set `allow_shared_content_faces=false` in a reviewed change to restore strict
 content-face holds. This setting does not allow participant-strip pixels.
 
@@ -69,6 +73,10 @@ one logical retirement, with `skip_destroy` retaining the old AWS revision.
 For that forward update, the only additional ECS differences are the reviewed
 image digest and the explicit content-policy environment flag. Do not run a
 parent-root apply or change CPU, memory, roles, disk or network for this update.
+
+The subsequent performance release changes only the immutable image digest from
+revision 8. Keep revision 8 ACTIVE for its in-flight recording, activate the new
+revision for subsequent jobs only, and do not reset or restart that recording.
 
 ## Application activation and recovery
 
