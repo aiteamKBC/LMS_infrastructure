@@ -7,6 +7,7 @@ plan meets the acceptance condition below.
 
 ## Verification status
 
+
 The authoritative local `london` state is missing from this checkout.
 `versions.tf` declares no remote backend; the expected location is
 `infrastructure/terraform.tfstate.d/london/terraform.tfstate`. Only `default` was
