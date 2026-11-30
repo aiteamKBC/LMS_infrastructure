@@ -12,7 +12,8 @@ portraits and illustrations in slides may remain, while the existing approved
 layout, participant-strip exclusion, verified-camera selection and unknown-layout
 slates remain in force. `release_commit` selects the exact reviewed CI/CD release
 tag, resolved to an immutable ECR digest during planning. The default is the
-merged source PR #872 release, including #870 full-speaker support, the #862 portrait policy, #863 stricter
+merged source PR #873 release, including verified pre-share galleries and exact
+source-frame verification, #872 playback policy, #870 full-speaker support, the #862 portrait policy, #863 stricter
 cache-retry protection and #865 explicit attendance aliases for eligible lecturers.
 Those aliases require an operator selection and directory/member validation;
 additional Microsoft emails are never automatically trusted. No mutable staging
@@ -25,7 +26,10 @@ leave the unmeasured face sample count null. Strict mode still runs its scan.
 The final release also admits one verified full-speaker layout when the lecturer
 stops sharing: the known teaching identity, exact main name and reference face
 must agree. It crops only that main tile, excluding the right participants and
-name band. Unknown/unmatched galleries retain audio on a neutral slate.
+name band. Approved gallery layouts now crop only the uniquely named, face-verified
+lecturer cell, including opening discussion. Unknown/unmatched layouts retain
+audio on a neutral slate. Recognition-only name reading and exact-pixel caching
+avoid repeated text detection; face and layout-change checks remain mandatory.
 Set `allow_shared_content_faces=false` in a reviewed change to restore strict
 content-face holds. This setting does not allow participant-strip pixels.
 
@@ -82,6 +86,16 @@ The combined full-speaker/performance release changes only the immutable image
 digest from revision 8. The intermediate #8 image selection was not applied.
 Keep revision 8 ACTIVE and its completed player available; do not reset its job
 or recovery counters. New jobs use the final revision after verified activation.
+
+The PR #873 gallery/quality update changes only the immutable image digest from
+revision 9. CPU remains 4 vCPU, memory 8 GiB and ephemeral storage 30 GiB; roles,
+network, secrets, logging, command and six-job application concurrency stay the
+same. Local measured doubling to 8 vCPU did not materially improve throughput,
+so it is not selected. The application keeps Microsoft dimensions/FPS/audio,
+uses CRF 18 with bounded decoder/encoder threads, and verifies exact decoded
+frame counts before upload. Existing revision-1 players remain valid. Retain
+revision 9 ACTIVE and smoke-test the new revision before changing the tutor
+policy. Part selection and Coaches processing are outside this release.
 
 ## Application activation and recovery
 
