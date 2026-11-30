@@ -1,5 +1,19 @@
 # Tutor and coaching recording runtime
 
+> Current change process (30 November 2026): all runtime changes must use
+> Terraform PR, reviewed plan, then an authorized apply by the infrastructure
+> owner. The CLI mutation instructions below describe historical migrations
+> and must no longer be used. Do not update AWS during the adoption PR.
+>
+> Current live worker: `lms-staging-session-worker:17`, 512 CPU, 1024 MiB and
+> 50 GiB temporary disk, with the tutor-video dispatch task role. On-demand
+> video tasks use `lms-staging-tutor-video:6`, 4096 CPU, 8192 MiB, 30 GiB disk
+> and a pinned image digest. There is no additional always-on video service.
+> See [TUTOR_VIDEO_ADOPTION.md](TUTOR_VIDEO_ADOPTION.md) for the full import
+> inventory and the missing authoritative state requirement.
+
+## Historical migration notes
+
 Application changes are reviewed in LMS_v2 PR #808. Use the existing session
 worker; do not create another original-video uploader or migrate old coaching
 recordings. New coaching meetings start at 26 November 2026, 00:00 in the LMS

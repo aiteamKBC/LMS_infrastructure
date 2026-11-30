@@ -134,10 +134,8 @@ resource "aws_s3_bucket_cors_configuration" "files" {
 }
 
 # The running app (task role): read, write, delete and list its files only
-resource "aws_iam_role_policy" "task_files" {
-  name = "app-files"
-  role = aws_iam_role.task.id
-  policy = jsonencode({
+locals {
+  app_files_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
@@ -157,6 +155,12 @@ resource "aws_iam_role_policy" "task_files" {
       },
     ]
   })
+}
+
+resource "aws_iam_role_policy" "task_files" {
+  name   = "app-files"
+  role   = aws_iam_role.task.id
+  policy = local.app_files_policy
 }
 
 output "files_bucket" {
