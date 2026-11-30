@@ -27,6 +27,27 @@ data "aws_secretsmanager_secret" "app" {
   name = "lms-staging/app"
 }
 
+variable "release_commit" {
+  description = "Exact merged main commit whose normal CI/CD release has passed."
+  type        = string
+  default     = "c8b81812873a9a39deba4bd52e85b02423da558b"
+  validation {
+    condition     = can(regex("^[a-f0-9]{40}$", var.release_commit))
+    error_message = "Select an exact reviewed release commit, never a mutable staging tag."
+  }
+}
+
+variable "allow_shared_content_faces" {
+  description = "Keep portraits/illustrations inside shared teaching content; participant-strip removal remains mandatory."
+  type        = bool
+  default     = true
+}
+
+data "aws_ecr_image" "release" {
+  repository_name = "lms-staging-backend"
+  image_tag       = var.release_commit
+}
+
 locals {
   baseline_containers = jsondecode(data.aws_ecs_task_definition.baseline.container_definitions)
   main_library_key = {
@@ -34,6 +55,11 @@ locals {
     valueFrom = "${data.aws_secretsmanager_secret.app.arn}:BUNNY_STREAM_API_KEY::"
   }
   processor_containers = [for container in local.baseline_containers : merge(container, {
+    image = "${split("@", container.image)[0]}@${data.aws_ecr_image.release.image_digest}"
+    environment = concat(container.environment, [{
+      name  = "TUTOR_VIDEO_ALLOW_SHARED_CONTENT_FACES"
+      value = tostring(var.allow_shared_content_faces)
+    }])
     secrets = concat(container.secrets, [local.main_library_key])
   })]
 }
@@ -74,6 +100,10 @@ resource "aws_ecs_task_definition" "processor" {
         !contains([for ref in local.baseline_containers[0].secrets : ref.name], "BUNNY_STREAM_API_KEY")
       )
       error_message = "The expected immutable processor baseline no longer matches this scoped repair."
+    }
+    precondition {
+      condition     = !var.allow_shared_content_faces || data.aws_ecr_image.release.image_digest != split("@", local.baseline_containers[0].image)[1]
+      error_message = "The shared-content policy requires the reviewed application release, not the old baseline image."
     }
   }
 }
