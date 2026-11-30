@@ -12,7 +12,7 @@ portraits and illustrations in slides may remain, while the existing approved
 layout, participant-strip exclusion, verified-camera selection and unknown-layout
 slates remain in force. `release_commit` selects the exact reviewed CI/CD release
 tag, resolved to an immutable ECR digest during planning. The default is the
-merged source PR #868 release, including the #862 portrait policy, #863 stricter
+merged source PR #872 release, including #870 full-speaker support, the #862 portrait policy, #863 stricter
 cache-retry protection and #865 explicit attendance aliases for eligible lecturers.
 Those aliases require an operator selection and directory/member validation;
 additional Microsoft emails are never automatically trusted. No mutable staging
@@ -22,6 +22,10 @@ In this explicit allow mode, the processor skips slide face scans whose result
 cannot change the decision. Camera identity checks and layout/participant-pixel
 exclusion remain independent. Receipts mark this scan `skipped_by_policy` and
 leave the unmeasured face sample count null. Strict mode still runs its scan.
+The final release also admits one verified full-speaker layout when the lecturer
+stops sharing: the known teaching identity, exact main name and reference face
+must agree. It crops only that main tile, excluding the right participants and
+name band. Unknown/unmatched galleries retain audio on a neutral slate.
 Set `allow_shared_content_faces=false` in a reviewed change to restore strict
 content-face holds. This setting does not allow participant-strip pixels.
 
@@ -74,9 +78,10 @@ For that forward update, the only additional ECS differences are the reviewed
 image digest and the explicit content-policy environment flag. Do not run a
 parent-root apply or change CPU, memory, roles, disk or network for this update.
 
-The subsequent performance release changes only the immutable image digest from
-revision 8. Keep revision 8 ACTIVE for its in-flight recording, activate the new
-revision for subsequent jobs only, and do not reset or restart that recording.
+The combined full-speaker/performance release changes only the immutable image
+digest from revision 8. The intermediate #8 image selection was not applied.
+Keep revision 8 ACTIVE and its completed player available; do not reset its job
+or recovery counters. New jobs use the final revision after verified activation.
 
 ## Application activation and recovery
 
@@ -104,3 +109,27 @@ hold was traced to a portrait and illustrations on its title slide (sample at
 2555 seconds). Resume that recording only after the policy release is applied,
 the old task is proven stopped, and the scoped owner review resolution is saved
 alongside the existing job's history. Do not bulk-clear privacy review reasons.
+
+## Explicit corrected visual version
+
+Quality review of the completed main recording found full-speaker intervals with
+the verified lecturer and students on the right. The earlier renderer kept their
+audio but hid that unsupported camera view. After its original cropped version
+is ready and playback-verified, the reviewed `rebuild_tutor_recording` command may
+queue exactly one corrected version using its import ID, expected Bunny video
+ID, original source SHA-256 and exact activated processor ARN. This is a new
+journaled render, not a reset of the old job. It keeps the same Microsoft source,
+library, collection, occurrence and LMS component. No original or old version
+is deleted. The previous ready player stays active while the new one is queued,
+processing or failed; only the requested visual revision and protected playback
+can authorize the switch. Repeating the command returns the same replacement.
+Historical recordings are not automatically rebuilt, and the short opening hold
+is not cleared. Keep the compatible application release during the upgrade.
+
+The existing materials library accepts both valid and tampered embed tokens in
+the observed live probe. This repair does not change that global library policy.
+A corrected materials render verifies its actual player and authenticated play
+data under the existing policy, recording that verification mode. LiveSessions
+keeps its strict token-rejection check and cannot opt out. Do not describe a
+materials playability result as proof of token enforcement; hand this existing
+library-policy finding to the owner separately.
