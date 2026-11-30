@@ -46,15 +46,133 @@ variable "session_worker_cpu" {
 variable "session_worker_memory" {
   description = "Recording worker memory in MiB; 3072 restores the previous allocation"
   type        = number
-  default     = 2048
+  default     = 1024
   validation {
-    condition     = contains([2048, 3072], var.session_worker_memory)
-    error_message = "Use 2048 or 3072 MiB for the recording worker."
+    condition     = contains([1024, 2048, 3072], var.session_worker_memory)
+    error_message = "Use 1024, 2048 or 3072 MiB for the recording worker."
   }
 }
 
 locals {
   worker_name = "session-worker"
+
+  # Revision 17 references, names only. Keep these independent of local API
+  # secret inputs; all values still come from the existing Secrets Manager JSON.
+  session_worker_secret_keys = [
+    "ALLOW_PRODUCTION_MOCK_MODE",
+    "APPLE_CALDAV_SERVER",
+    "APP_URL",
+    "APTEMAUTOEXTRACTINGDATABASE",
+    "APTEM_AUTO_REFRESH_COOKIE",
+    "APTEM_COOKIE_HEADER",
+    "APTEM_DOWNLOAD_DIRECTORY",
+    "APTEM_LOGIN_EMAIL",
+    "APTEM_LOGIN_PASSWORD",
+    "APTEM_MAX_BATCH_SIZE",
+    "APTEM_MAX_RETRIES",
+    "APTEM_MIN_WORD_COUNT",
+    "APTEM_REQUEST_DELAY_SECONDS",
+    "APTEM_REQUEST_TIMEOUT_SECONDS",
+    "ASSISTANT_CONVERSATIONS_DATABASE_URL",
+    "AUDIT_DATABASE_URL",
+    "AWS_S3_STORAGE_ENDPOINT_URL",
+    "AZURE_APPROVED_CONTAINER",
+    "AZURE_EMAIL",
+    "AZURE_LOGIN_APP",
+    "AZURE_LOGIN_APP_CLIENT_ID",
+    "AZURE_LOGIN_APP_CLIENT_SECRET",
+    "AZURE_LOGIN_APP_TENANT_ID",
+    "AZURE_QUARANTINE_CONTAINER",
+    "AZURE_REJECTED_CONTAINER",
+    "AZURE_SAS_TTL_MINUTES",
+    "AZURE_STORAGE_ACCOUNT",
+    "AZURE_STORAGE_CONNECTION_STRING",
+    "AZURE_STORAGE_KEY",
+    "BREATHE_API_KEY_DEMO",
+    "BREATHE_API_KEY_PRODUCTION",
+    "BUNNY_STREAM_API_KEY",
+    "BUNNY_STREAM_ENABLED",
+    "BUNNY_STREAM_LIBRARY_ID",
+    "BUNNY_STREAM_TOKEN_KEY",
+    "CACHE_DEFAULT_TIMEOUT",
+    "CALENDARIFIC_API_KEY",
+    "CALENDAR_REQUEST_TIMEOUT_MS",
+    "CLIENTID",
+    "COACHING_SESSIONS_DATABASE_URL",
+    "CREDENTIAL_ENCRYPTION_KEY",
+    "DJANGO_CSRF_TRUSTED_ORIGINS",
+    "DJANGO_SECRET_KEY",
+    "Database_url",
+    "Drive_account",
+    "FREE_COURSE_AUTHORING_WRITE_MODE",
+    "GEOIP_DATABASE_PATH",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "ICS_MAX_FILE_SIZE_BYTES",
+    "INCLUSION_SSO_CALLBACK_URL",
+    "INCLUSION_SSO_SECRET",
+    "KBCDATABASE",
+    "KBC_LMS_API_KEY",
+    "KBC_LMS_GOOGLE_CLIENT_ID",
+    "KBC_LMS_GOOGLE_CLIENT_SECRET",
+    "KBC_LMS_YOUTUBE_API_KEY",
+    "LASR-ADUTIOD-CLNE",
+    "LIVEKIT_API_KEY",
+    "LIVEKIT_API_SECRET",
+    "LIVEKIT_URL",
+    "MAX_AVAILABILITY_RANGE_DAYS",
+    "MCP_COMPONENT_CREATION_ENABLED",
+    "MCP_CONTENT_EDITING_ENABLED",
+    "MCP_ENABLED",
+    "MCP_FILE_UPLOADS_ENABLED",
+    "MCP_PUBLIC_BASE_URL",
+    "MCP_QUIZ_CREATION_ENABLED",
+    "MCP_STRUCTURE_CREATION_ENABLED",
+    "MCP_VIDEO_UPLOADS_ENABLED",
+    "MICROSOFT_CLIENT_ID",
+    "MICROSOFT_CLIENT_SECRET",
+    "MICROSOFT_GRAPH_BASE_URL",
+    "MICROSOFT_GRAPH_CLIENT_ID",
+    "MICROSOFT_GRAPH_CLIENT_SECRET",
+    "MICROSOFT_GRAPH_SCOPE",
+    "MICROSOFT_GRAPH_TENANT_ID",
+    "MICROSOFT_SSO_CLIENT_ID",
+    "MICROSOFT_SSO_CLIENT_SECRET",
+    "MICROSOFT_SSO_TENANT_ID",
+    "MICROSOFT_TENANT",
+    "MICROSOFT_TENANT_ID",
+    "MOCK_CALENDAR_MODE",
+    "NEW_ENDPOINT_URL",
+    "OLD_OTJH_ENABLED",
+    "OPENAI_API_KEY",
+    "OPENAI_MODEL",
+    "OPENAI_MODERATION_MODEL",
+    "OPENAI_REFLECTION_MODEL",
+    "OPENAI_TRANSCRIPTION_MODEL",
+    "SAFEGUARDING_SSO_CALLBACK_URL",
+    "SAFEGUARDING_SSO_SECRET",
+    "SECURE_HSTS_SECONDS",
+    "SESSION_SECRET",
+    "SPOTIFY_CLIENT_ID",
+    "SPOTIFY_CLIENT_SECRET",
+    "SafeGuarding_database_url",
+    "TENANTID",
+    "TRUST_PROXY_IP_HEADER",
+    "YOUTUBE_COOKIES_B64",
+    "security_Database_url",
+    "BUNNY_LIVE_STREAM_LIBRARY_ID",
+    "BUNNY_LIVE_STREAM_API_KEY",
+    "BUNNY_LIVE_STREAM_TOKEN_KEY",
+    "BUNNY_COACH_STREAM_LIBRARY_ID",
+    "BUNNY_COACH_STREAM_API_KEY",
+    "BUNNY_COACH_STREAM_TOKEN_KEY",
+    "BUNNY_LIVE_RECORDING_UPLOADS_ENABLED",
+    "BUNNY_RECORDING_DIRECT_FETCH_ENABLED",
+    "BUNNY_COACH_RECORDING_UPLOADS_ENABLED",
+    "BUNNY_SESSION_ATTACHMENTS_ZONE",
+    "BUNNY_SESSION_ATTACHMENTS_KEY",
+    "BUNNY_SESSION_ATTACHMENTS_HOST",
+  ]
 
   # sh is PID 1: on stop, ECS sends it SIGTERM; the current batch finishes
   # (up to stopTimeout) and the loop then exits instead of starting another
@@ -83,7 +201,8 @@ locals {
 }
 
 resource "aws_ecs_task_definition" "session_worker" {
-  count = var.session_worker_enabled ? 1 : 0
+  provider = aws.tutor_video_live
+  count    = var.session_worker_enabled ? 1 : 0
 
   family                   = "${local.name}-${local.worker_name}"
   requires_compatibilities = ["FARGATE"]
@@ -91,7 +210,21 @@ resource "aws_ecs_task_definition" "session_worker" {
   cpu                      = var.session_worker_cpu
   memory                   = var.session_worker_memory
   execution_role_arn       = aws_iam_role.task_execution.arn
-  task_role_arn            = aws_iam_role.task.arn
+  task_role_arn            = aws_iam_role.tutor_video["dispatch"].arn
+
+  lifecycle {
+    # An older revision in the existing state must not be replaced during
+    # adoption. Resolve its state binding in review before any apply.
+    prevent_destroy = true
+    precondition {
+      condition     = terraform.workspace == "london" && var.aws_region == "eu-west-2" && local.name == "lms-staging"
+      error_message = "Tutor-video adoption is restricted to the existing london staging stack in eu-west-2."
+    }
+    precondition {
+      condition     = var.session_worker_cpu != 1024 || var.session_worker_memory >= 2048
+      error_message = "A 1024 CPU Fargate task requires at least 2048 MiB."
+    }
+  }
 
   # Recordings that go to Azure are streamed through a temporary file
   ephemeral_storage {
@@ -109,11 +242,15 @@ resource "aws_ecs_task_definition" "session_worker" {
     essential = true
     command   = ["sh", "-c", local.session_worker_command]
 
-    # Same settings as the web services (SESSION_RESULTS_AUTOMATIC stays off:
-    # this loop is the scheduler)
-    environment = [for k, v in merge(local.app_environment, { WEB_CONCURRENCY = "1" }) : { name = k, value = v }]
+    # Preserve revision 17's marker and references independently of API secret
+    # inputs. Changing app_secrets locally must not replace this definition.
+    environment = [for k, v in merge(local.app_environment, {
+      WEB_CONCURRENCY              = "1"
+      APP_SECRETS_VERSION          = "1754677119"
+      TUTOR_VIDEO_DISPATCH_ENABLED = "true"
+    }) : { name = k, value = v }]
     secrets = [
-      for k in local.app_secret_keys :
+      for k in local.session_worker_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
     ]
 

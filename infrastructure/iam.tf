@@ -49,10 +49,8 @@ resource "aws_iam_role" "task" {
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
 }
 
-resource "aws_iam_role_policy" "task_app" {
-  name = "app-permissions"
-  role = aws_iam_role.task.id
-  policy = jsonencode({
+locals {
+  app_permissions_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
@@ -72,6 +70,12 @@ resource "aws_iam_role_policy" "task_app" {
       },
     ]
   })
+}
+
+resource "aws_iam_role_policy" "task_app" {
+  name   = "app-permissions"
+  role   = aws_iam_role.task.id
+  policy = local.app_permissions_policy
 }
 
 # ---- Logs (diagram: "CloudWatch - logs, metrics") ----
