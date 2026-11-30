@@ -1,3 +1,6 @@
+# Imported baseline revision 6 remains owned here. New processor revisions are
+# managed by the separate tutor_video_processor/ root; never manage the same
+# revision in both states. IAM, storage and session-worker remain owned here.
 # Adopt the existing London tutor-video runtime. Do not apply this change until
 # a full plan against the authoritative london state shows imports only.
 # The manually registered definitions have NO tags; the bucket/roles have only
