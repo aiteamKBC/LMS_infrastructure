@@ -25,6 +25,9 @@ class PackageTests(unittest.TestCase):
             with zipfile.ZipFile(first) as archive:
                 self.assertEqual(set(archive.namelist()), {'index.mjs', 'clock.mjs'})
                 self.assertIsNone(archive.testzip())
+                for item in archive.infolist():
+                    self.assertEqual(item.create_system, 3)
+                    self.assertEqual(item.compress_type, zipfile.ZIP_STORED)
                 for name in archive.namelist():
                     self.assertEqual(archive.read(name), (ROOT/name).read_bytes().replace(b'\r\n', b'\n'))
 
