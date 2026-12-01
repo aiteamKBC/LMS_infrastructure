@@ -99,6 +99,36 @@ policy. Part selection and Coaches processing are outside this release.
 
 ## Application activation and recovery
 
+The PR #877 repair selects merged application release
+`d99c1a65fc1cd97e8267a013dc8f268a7e5d027a`. Its processor change is image-only
+from revision 10: CPU, memory, disk, roles, secrets, logs, command and network
+remain the same. The application keeps final video frames when source audio
+ends earlier and recognises the observed Teams share position 20px lower.
+All participant-strip, verified-camera, frame-count and full-decode checks remain
+mandatory. An unknown teaching identity still hides its camera.
+
+After the reviewed apply, activate this exact revision with the original
+activation timestamp, private network and six-job capacity. Rechecking the
+previous revision's two post-encode holds requires explicit
+`--recover-review-reason prepared_video_frame_metadata_changed` and
+`--recover-review-reason shared_content_not_confirmed` approval. The optional
+`--allow-legacy-encoder-completion` is for the reviewed old processor contract:
+these owner-written terminal results occur only after FFmpeg has closed. It
+does not infer a stopped active encoder from ECS `MISSING`, and unrelated privacy
+holds cannot use it. The scheduled worker wakes the existing imports while
+preserving counters, source bindings, active leases and provider cooldowns.
+This approval is explicitly **revision 10 to the new revision**, not a global
+approval by reason. The separate short opening hold is on **revision 7**, as
+verified by a read-only journal check; it cannot match `from_task_definition`
+and remains held. Before activation, verify that the source revision/reason
+selection contains only the intended reviewed imports and that this opening
+hold is still excluded. The application's wrong-source-revision recovery test
+also enforces this boundary. Do not change the opening job or its history.
+Validate actual unattended worker delivery through Bunny ready/playback, LMS
+placement and transcript/caption receipts. Do not call a local encoder, uploader
+or publisher as a substitute for this acceptance check. Keep revision 10 ACTIVE
+for rollback and existing jobs. This release does not change parts or Coaches.
+
 Creating a revision does not change the tutor policy stored in the LMS database.
 After Terraform applies, verify the registered definition against the reviewed
 plan and activate its versioned ARN through `configure_tutor_video`, preserving
