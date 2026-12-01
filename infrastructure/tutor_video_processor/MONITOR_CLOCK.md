@@ -30,6 +30,9 @@ repair SLA.** A newer valid schedule tick retries after transient failures;
 Scheduler delivery and Lambda async retries are each bounded at two, with a
 15-minute maximum event age. Expired ticks are dropped before secret/API reads.
 An active run older than 30 minutes produces a visible sanitized failure.
+When the recent page is full, five parallel status/date-filtered lookups each
+request at most one old active run. A stalled run buried by newer history is
+therefore checked without paging through an unbounded completed history.
 
 The function reads only its dedicated App-key secret, writes its own logs, and
 can send failures to its own encrypted SQS queue. It has no media, database,
@@ -172,6 +175,7 @@ the exact schedule **group** ARN and account, as required by AWS.
 Sources: [GitHub scheduling limits](https://docs.github.com/en/actions/how-tos/troubleshoot-workflows),
 [installation token scoping](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app),
 [workflow dispatch permission](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event),
+[workflow-run status/date filters](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow),
 [GitHub App JWT](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app),
 [Lambda Node.js runtimes/SDK](https://docs.aws.amazon.com/lambda/latest/dg/lambda-nodejs.html),
 [Scheduler trust](https://docs.aws.amazon.com/scheduler/latest/UserGuide/cross-service-confused-deputy-prevention.html).

@@ -6,6 +6,7 @@ const WORKFLOW = 'video-worker-health.yml';
 const API = 'https://api.github.com';
 const FRESH_SECONDS = 600;
 const STALLED_SECONDS = 1800;
+const ACTIVE_STATUSES = ['queued','pending','requested','waiting','in_progress'];
 const MAX_RESPONSE_BYTES = 262144;
 
 export class ClockError extends Error {
@@ -93,16 +94,34 @@ export function createClock({readSecret, fetchImpl = fetch, now = () => Date.now
           key !== 'actions' && !(key === 'metadata' && value === 'read')) ||
         timestamp(installation.expires_at) < seconds + 60) fail('invalid_installation_token');
 
-    const result = await request(`/repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/runs?branch=main&per_page=10`,
-      installation.token);
-    if (!Array.isArray(result.workflow_runs)) fail('invalid_run_list');
-    const runs = result.workflow_runs.filter(run => run.head_branch === 'main' &&
-      run.head_repository?.id === REPOSITORY_ID);
+    const runsPath = `/repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/runs`;
+    function matchingRuns(result, limit) {
+      if (!Array.isArray(result.workflow_runs) || result.workflow_runs.length > limit ||
+          result.workflow_runs.some(run => !run || typeof run !== 'object')) fail('invalid_run_list');
+      return result.workflow_runs.filter(run => run.head_branch === 'main' &&
+        run.head_repository?.id === REPOSITORY_ID);
+    }
+    const result = await request(`${runsPath}?branch=main&per_page=10`, installation.token);
+    const runs = matchingRuns(result, 10);
+    if (result.workflow_runs.length === 10) {
+      // Search old active statuses directly instead of paginating an unbounded
+      // completed history. One result is enough to prove any stalled run exists.
+      const cutoff = encodeURIComponent(`<${new Date((seconds-STALLED_SECONDS)*1000).toISOString()}`);
+      const older = await Promise.all(ACTIVE_STATUSES.map(async status => {
+        const found = matchingRuns(await request(
+          `${runsPath}?branch=main&per_page=1&status=${status}&created=${cutoff}`, installation.token), 1);
+        if (found.some(run => run.status !== status || seconds-timestamp(run.created_at) <= STALLED_SECONDS)) {
+          fail('invalid_run_list');
+        }
+        return found;
+      }));
+      runs.push(...older.flat());
+    }
     let hasActive = false;
     for (const run of runs) {
       const created = timestamp(run.created_at);
       if (timestamp(run.updated_at) > seconds + 120) fail('invalid_run_list');
-      if (created > seconds + 120 || !['completed','queued','pending','requested','waiting','in_progress'].includes(run.status)) {
+      if (created > seconds + 120 || !['completed',...ACTIVE_STATUSES].includes(run.status)) {
         fail('invalid_run_list');
       }
       if (run.status !== 'completed') {

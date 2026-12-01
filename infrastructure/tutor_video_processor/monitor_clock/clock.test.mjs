@@ -26,7 +26,11 @@ function fixture(options = {}) {
       if (options.httpStatus) return new Response('NEVER_EXPORT_RESPONSE_BODY', {status: options.httpStatus});
       if (url.includes('/access_tokens')) return Response.json({token: TOKEN,
         expires_at: iso(options.expirySeconds ?? 3600), permissions: options.permissions ?? {actions: 'write', metadata: 'read'}}, {status: 201});
-      if (url.includes('/runs?')) return options.runResponse ?? Response.json({workflow_runs: options.runs ?? []});
+      if (url.includes('/runs?')) {
+        const status = new URL(url).searchParams.get('status');
+        if (status) return options.stalledResponse ?? Response.json({workflow_runs: options.stalled?.[status] ?? []});
+        return options.runResponse ?? Response.json({workflow_runs: options.runs ?? []});
+      }
       assert.match(url, /^https:\/\/api\.github\.com\/repos\/aiteamKBC\/LMS_v2\/actions\/workflows\/video-worker-health\.yml\/dispatches$/);
       return new Response(null, {status: options.dispatchStatus ?? 204});
     },
@@ -88,6 +92,36 @@ test('a newer queued run cannot hide an older stalled run in either provider ord
     await assert.rejects(f.invoke(), {code: 'monitor_run_stalled'});
     assert.equal(f.calls.length, 2);
   }
+});
+
+for (const status of ['queued','pending','requested','waiting','in_progress']) {
+  test(`finds a buried old ${status} run beyond the first ten results with bounded status searches`, async () => {
+    const f = fixture({runs: Array.from({length:10}, (_,i) => run({id:i+1,status:'queued',created_at:iso(-60)})),
+      stalled: {[status]: [run({status, conclusion:null, created_at:iso(-1900)})]}});
+    await assert.rejects(f.invoke(), {code:'monitor_run_stalled'});
+    assert.equal(f.calls.length,7);
+    const searches=f.calls.filter(call => new URL(call.url).searchParams.has('status'));
+    assert.equal(searches.length,5);
+    for (const call of searches) {
+      const query=new URL(call.url).searchParams;
+      assert.equal(query.get('per_page'),'1');
+      assert.equal(query.get('created'),'<'+iso(-1800));
+    }
+    assert.ok(f.calls.every(call=>!call.url.endsWith('/dispatches')));
+  });
+}
+
+test('a full healthy history uses only five bounded old-status searches before dispatch', async () => {
+  const f=fixture({runs:Array.from({length:10},(_,i)=>run({id:i+1,updated_at:iso(-601)}))});
+  assert.deepEqual(await f.invoke(),{state:'dispatched'});
+  assert.equal(f.calls.length,8);
+});
+
+test('an invalid filtered old-status response fails rather than hiding a stalled run', async () => {
+  const f=fixture({runs:Array.from({length:10},()=>run()),
+    stalledResponse:Response.json({workflow_runs:[run({status:'completed'})]})});
+  await assert.rejects(f.invoke(),ClockError);
+  assert.ok(f.calls.every(call=>!call.url.endsWith('/dispatches')));
 });
 
 test('ignores a foreign repository or branch when deciding whether this monitor is active', async () => {
