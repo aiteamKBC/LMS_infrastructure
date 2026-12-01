@@ -80,6 +80,16 @@ test('alarms for a stalled active run rather than creating a duplicate backlog',
   assert.equal(f.calls.length, 2);
 });
 
+test('a newer queued run cannot hide an older stalled run in either provider order', async () => {
+  const newer = run({status: 'queued', conclusion: null, created_at: iso(-60)});
+  const older = run({status: 'in_progress', conclusion: null, created_at: iso(-1900)});
+  for (const runs of [[newer, older], [older, newer]]) {
+    const f = fixture({runs});
+    await assert.rejects(f.invoke(), {code: 'monitor_run_stalled'});
+    assert.equal(f.calls.length, 2);
+  }
+});
+
 test('ignores a foreign repository or branch when deciding whether this monitor is active', async () => {
   const f = fixture({runs: [run({status: 'queued', head_repository: {id: 7}}),
     run({status: 'queued', head_branch: 'feature/not-main'})]});

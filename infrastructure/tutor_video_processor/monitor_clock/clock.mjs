@@ -98,6 +98,7 @@ export function createClock({readSecret, fetchImpl = fetch, now = () => Date.now
     if (!Array.isArray(result.workflow_runs)) fail('invalid_run_list');
     const runs = result.workflow_runs.filter(run => run.head_branch === 'main' &&
       run.head_repository?.id === REPOSITORY_ID);
+    let hasActive = false;
     for (const run of runs) {
       const created = timestamp(run.created_at);
       if (timestamp(run.updated_at) > seconds + 120) fail('invalid_run_list');
@@ -106,9 +107,10 @@ export function createClock({readSecret, fetchImpl = fetch, now = () => Date.now
       }
       if (run.status !== 'completed') {
         if (seconds - created > STALLED_SECONDS) fail('monitor_run_stalled');
-        return {state: 'already_active'};
+        hasActive = true;
       }
     }
+    if (hasActive) return {state: 'already_active'};
     if (runs.some(run => run.conclusion === 'success' &&
         seconds - timestamp(run.updated_at) <= FRESH_SECONDS)) return {state: 'recent_success'};
     await request(`/repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/dispatches`,
