@@ -90,11 +90,19 @@ On the first deployment only, create this component's `london` workspace. Never
 create an empty replacement workspace in the parent root. Saved plans, state
 and private inputs must remain outside Git.
 
-Before applying, inspect the plan JSON: exactly one managed resource may be
-created, `aws_ecs_task_definition.processor`. Compare the entire task definition
-to revision 6: the only ECS request difference must be the additional secret
-reference. Image digest, CPU, memory, roles, disk, command, logging and existing
-secret references must be identical. `skip_destroy` retains old revisions.
+For the current **monitor-only deployment**, inspect the saved plan JSON before
+apply: the only managed changes must be creation of `aws_iam_role.video_monitor`
+and `aws_iam_role_policy.video_monitor`. Expect **2 to add, 0 to change, 0 to
+destroy**. The processor must be a no-op, retaining revision 11 and its existing
+immutable image/resources. Any processor replacement or other resource change
+requires a separate reviewed release plan. Read the new reader ARN using
+`terraform output -raw video_worker_reader_role_arn`.
+
+The historical first key-repair deployment created only
+`aws_ecs_task_definition.processor`. Its comparison to revision 6 allowed only
+the additional secret reference, with image digest, CPU, memory, roles, disk,
+command, logging and existing references identical. That historical one-resource
+gate does not apply to the monitor-only plan. `skip_destroy` retains old revisions.
 
 The initial key repair created revision 7. Updating the release/policy replaces
 the component's task-definition revision in Terraform: expect one create and
