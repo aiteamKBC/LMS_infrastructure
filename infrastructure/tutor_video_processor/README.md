@@ -117,6 +117,13 @@ these owner-written terminal results occur only after FFmpeg has closed. It
 does not infer a stopped active encoder from ECS `MISSING`, and unrelated privacy
 holds cannot use it. The scheduled worker wakes the existing imports while
 preserving counters, source bindings, active leases and provider cooldowns.
+This approval is explicitly **revision 10 to the new revision**, not a global
+approval by reason. The separate short opening hold is on **revision 7**, as
+verified by a read-only journal check; it cannot match `from_task_definition`
+and remains held. Before activation, verify that the source revision/reason
+selection contains only the intended reviewed imports and that this opening
+hold is still excluded. The application's wrong-source-revision recovery test
+also enforces this boundary. Do not change the opening job or its history.
 Validate actual unattended worker delivery through Bunny ready/playback, LMS
 placement and transcript/caption receipts. Do not call a local encoder, uploader
 or publisher as a substitute for this acceptance check. Keep revision 10 ACTIVE
