@@ -1,0 +1,118 @@
+import { createPrivateKey, sign } from 'node:crypto';
+
+const REPOSITORY = 'aiteamKBC/LMS_v2';
+const REPOSITORY_ID = 1339229648;
+const WORKFLOW = 'video-worker-health.yml';
+const API = 'https://api.github.com';
+const FRESH_SECONDS = 600;
+const STALLED_SECONDS = 1800;
+const MAX_RESPONSE_BYTES = 262144;
+
+export class ClockError extends Error {
+  constructor(code) { super(code); this.name = 'ClockError'; this.code = code; }
+}
+
+function fail(code) { throw new ClockError(code); }
+function timestamp(value) {
+  const result = typeof value === 'string' ? Date.parse(value) : NaN;
+  if (!Number.isFinite(result)) fail('invalid_github_timestamp');
+  return result / 1000;
+}
+
+function jwt(privatePem, appId, now) {
+  try {
+    const key = createPrivateKey(privatePem);
+    if (key.asymmetricKeyType !== 'rsa' || key.asymmetricKeyDetails.modulusLength < 2048) {
+      fail('invalid_app_key');
+    }
+    const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const unsigned = `${encode({alg: 'RS256', typ: 'JWT'})}.${encode({iss: appId, iat: now - 60, exp: now + 540})}`;
+    return `${unsigned}.${sign('RSA-SHA256', Buffer.from(unsigned), key).toString('base64url')}`;
+  } catch { fail('invalid_app_key'); }
+}
+
+async function jsonBody(response) {
+  let size = 0;
+  const parts = [];
+  try {
+    for await (const part of response.body) {
+      size += part.byteLength;
+      if (size > MAX_RESPONSE_BYTES) fail('github_response_too_large');
+      parts.push(Buffer.from(part));
+    }
+    return JSON.parse(Buffer.concat(parts).toString('utf8'));
+  } catch (error) {
+    if (error instanceof ClockError) throw error;
+    fail('invalid_github_response');
+  }
+}
+
+export function createClock({readSecret, fetchImpl = fetch, now = () => Date.now(), config}) {
+  return async event => {
+    const seconds = Math.floor(now() / 1000);
+    if (!Number.isFinite(seconds)) fail('invalid_clock');
+    if (!event || typeof event.scheduled_time !== 'string') fail('invalid_schedule_event');
+    const eventSeconds = timestamp(event.scheduled_time);
+    if (eventSeconds > seconds + 120) fail('future_schedule_event');
+    if (seconds - eventSeconds > 900) return {state: 'expired_tick'};
+    if (!/^[1-9][0-9]*$/.test(config.installationId ?? '') ||
+        !/^(?:[1-9][0-9]*|Iv[0-9A-Za-z.]+)$/.test(config.appId ?? '')) fail('invalid_app_configuration');
+
+    async function request(path, token, {method = 'GET', body, expected = 200} = {}) {
+      let response;
+      try {
+        response = await fetchImpl(`${API}${path}`, {
+          method, redirect: 'error', signal: AbortSignal.timeout(5000),
+          headers: {Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`,
+            'X-GitHub-Api-Version': '2026-03-10', 'User-Agent': 'lms-video-worker-monitor-clock',
+            ...(body ? {'Content-Type': 'application/json'} : {})},
+          ...(body ? {body: JSON.stringify(body)} : {}),
+        });
+      } catch { fail('github_transport_failure'); }
+      if (response.status !== expected) {
+        await response.body?.cancel().catch(() => {});
+        fail([401,403].includes(response.status) ? 'github_auth_or_limit_failure' :
+          response.status === 429 ? 'github_rate_limit' : 'github_request_failed');
+      }
+      if (expected === 204) { await response.body?.cancel().catch(() => {}); return null; }
+      return jsonBody(response);
+    }
+
+    let secret;
+    try { secret = await readSecret(); } catch { fail('app_secret_unavailable'); }
+    if (typeof secret !== 'string' || secret.length > 16384) fail('invalid_app_secret');
+    let pem;
+    try { pem = JSON.parse(secret).private_key; } catch { fail('invalid_app_secret'); }
+    if (typeof pem !== 'string') fail('invalid_app_secret');
+    const installation = await request(`/app/installations/${config.installationId}/access_tokens`,
+      jwt(pem, config.appId, seconds), {method: 'POST', expected: 201,
+        body: {repository_ids: [REPOSITORY_ID], permissions: {actions: 'write'}}});
+    if (typeof installation.token !== 'string' || !installation.token || installation.token.length > 16384 ||
+        installation.permissions?.actions !== 'write' ||
+        Object.entries(installation.permissions).some(([key,value]) =>
+          key !== 'actions' && !(key === 'metadata' && value === 'read')) ||
+        timestamp(installation.expires_at) < seconds + 60) fail('invalid_installation_token');
+
+    const result = await request(`/repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/runs?branch=main&per_page=10`,
+      installation.token);
+    if (!Array.isArray(result.workflow_runs)) fail('invalid_run_list');
+    const runs = result.workflow_runs.filter(run => run.head_branch === 'main' &&
+      run.head_repository?.id === REPOSITORY_ID);
+    for (const run of runs) {
+      const created = timestamp(run.created_at);
+      if (timestamp(run.updated_at) > seconds + 120) fail('invalid_run_list');
+      if (created > seconds + 120 || !['completed','queued','pending','requested','waiting','in_progress'].includes(run.status)) {
+        fail('invalid_run_list');
+      }
+      if (run.status !== 'completed') {
+        if (seconds - created > STALLED_SECONDS) fail('monitor_run_stalled');
+        return {state: 'already_active'};
+      }
+    }
+    if (runs.some(run => run.conclusion === 'success' &&
+        seconds - timestamp(run.updated_at) <= FRESH_SECONDS)) return {state: 'recent_success'};
+    await request(`/repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/dispatches`,
+      installation.token, {method: 'POST', body: {ref: 'main'}, expected: 204});
+    return {state: 'dispatched'};
+  };
+}

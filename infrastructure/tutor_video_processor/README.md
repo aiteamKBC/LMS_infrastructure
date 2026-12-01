@@ -1,5 +1,10 @@
 # Tutor video processor revisions
 
+The optional independent repair-monitor timer is documented in
+[MONITOR_CLOCK.md](MONITOR_CLOCK.md). Its defaults are disabled and do not change
+the processor, worker, reader role, or current AWS resources. Live activation
+requires a dedicated GitHub App and a separately reviewed plan.
+
 This Terraform root owns processor revisions created after the imported revision
 6 baseline, including the existing `BUNNY_STREAM_API_KEY` reference and the
 reviewed shared-content policy release. It never reads a secret value into

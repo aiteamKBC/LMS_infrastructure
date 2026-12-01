@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, verify } from 'node:crypto';
+import test from 'node:test';
+import { ClockError, createClock } from './clock.mjs';
+
+const {privateKey, publicKey} = generateKeyPairSync('rsa', {modulusLength: 2048});
+const privatePem = privateKey.export({format: 'pem', type: 'pkcs8'});
+const NOW = Date.parse('2026-12-02T06:00:00Z');
+const TOKEN = 'synthetic-installation-token-with-variable-length';
+const iso = seconds => new Date(NOW + seconds * 1000).toISOString();
+const run = changes => ({id: 1, head_branch: 'main', head_repository: {id: 1339229648},
+  status: 'completed', conclusion: 'success', created_at: iso(-900), updated_at: iso(-600), ...changes});
+
+function fixture(options = {}) {
+  const calls = [];
+  let secretReads = 0;
+  const handler = createClock({now: () => NOW, config: {appId: '12345', installationId: '45678', ...options.config},
+    readSecret: async () => {
+      secretReads++;
+      if (options.secretError) throw new Error('NEVER_EXPORT_PRIVATE_CAUSE');
+      return options.secret ?? JSON.stringify({private_key: privatePem});
+    },
+    fetchImpl: async (url, request) => {
+      calls.push({url, ...request});
+      if (options.transportError) throw new Error('NEVER_EXPORT_TOKEN');
+      if (options.httpStatus) return new Response('NEVER_EXPORT_RESPONSE_BODY', {status: options.httpStatus});
+      if (url.includes('/access_tokens')) return Response.json({token: TOKEN,
+        expires_at: iso(options.expirySeconds ?? 3600), permissions: options.permissions ?? {actions: 'write', metadata: 'read'}}, {status: 201});
+      if (url.includes('/runs?')) return options.runResponse ?? Response.json({workflow_runs: options.runs ?? []});
+      assert.match(url, /^https:\/\/api\.github\.com\/repos\/aiteamKBC\/LMS_v2\/actions\/workflows\/video-worker-health\.yml\/dispatches$/);
+      return new Response(null, {status: options.dispatchStatus ?? 204});
+    },
+  });
+  return {calls, invoke: (event = {scheduled_time: iso(0)}) => handler(event), secretReads: () => secretReads};
+}
+
+test('dispatches only the fixed main workflow with a signed short-lived repository-scoped app token', async () => {
+  const f = fixture();
+  assert.deepEqual(await f.invoke(), {state: 'dispatched'});
+  assert.equal(f.calls.length, 3);
+  const authorization = f.calls[0].headers.Authorization.slice(7);
+  const [header, payload, signature] = authorization.split('.');
+  assert.deepEqual(JSON.parse(Buffer.from(header, 'base64url')), {alg: 'RS256', typ: 'JWT'});
+  assert.deepEqual(JSON.parse(Buffer.from(payload, 'base64url')),
+    {iss: '12345', iat: NOW/1000 - 60, exp: NOW/1000 + 540});
+  assert.equal(verify('RSA-SHA256', Buffer.from(`${header}.${payload}`), publicKey,
+    Buffer.from(signature, 'base64url')), true);
+  assert.deepEqual(JSON.parse(f.calls[0].body), {repository_ids: [1339229648], permissions: {actions: 'write'}});
+  assert.deepEqual(JSON.parse(f.calls[2].body), {ref: 'main'});
+  assert.equal(f.calls[2].headers.Authorization, `Bearer ${TOKEN}`);
+  assert.ok(f.calls.every(c => c.redirect === 'error' && c.signal instanceof AbortSignal));
+});
+
+for (const status of ['queued','pending','requested','waiting','in_progress']) {
+  test(`does not duplicate a ${status} run`, async () => {
+    const f = fixture({runs: [run({status, conclusion: null, created_at: iso(-60)})]});
+    assert.deepEqual(await f.invoke(), {state: 'already_active'});
+    assert.equal(f.calls.length, 2);
+  });
+}
+
+test('skips a just-completed success but retries a completed failure', async () => {
+  const fresh = fixture({runs: [run({updated_at: iso(-30)})]});
+  assert.deepEqual(await fresh.invoke(), {state: 'recent_success'});
+  assert.equal(fresh.calls.length, 2);
+  const failed = fixture({runs: [run({conclusion: 'failure', updated_at: iso(-30)})]});
+  assert.deepEqual(await failed.invoke(), {state: 'dispatched'});
+});
+
+test('a recent native/fallback success suppresses extra work for ten minutes, then the clock dispatches', async () => {
+  const fresh = fixture({runs: [run({updated_at: iso(-600)})]});
+  assert.deepEqual(await fresh.invoke(), {state: 'recent_success'});
+  const old = fixture({runs: [run({updated_at: iso(-601)})]});
+  assert.deepEqual(await old.invoke(), {state: 'dispatched'});
+});
+
+test('alarms for a stalled active run rather than creating a duplicate backlog', async () => {
+  const f = fixture({runs: [run({status: 'in_progress', created_at: iso(-1900)})]});
+  await assert.rejects(f.invoke(), {code: 'monitor_run_stalled'});
+  assert.equal(f.calls.length, 2);
+});
+
+test('ignores a foreign repository or branch when deciding whether this monitor is active', async () => {
+  const f = fixture({runs: [run({status: 'queued', head_repository: {id: 7}}),
+    run({status: 'queued', head_branch: 'feature/not-main'})]});
+  assert.deepEqual(await f.invoke(), {state: 'dispatched'});
+});
+
+test('drops expired scheduler retries before reading any key or requesting anything', async () => {
+  const f = fixture();
+  assert.deepEqual(await f.invoke({scheduled_time: iso(-901)}), {state: 'expired_tick'});
+  assert.equal(f.secretReads(), 0);
+  assert.equal(f.calls.length, 0);
+});
+
+for (const event of [null, {}, {scheduled_time: 'invalid'}, {scheduled_time: iso(121)}]) {
+  test(`rejects invalid/future scheduler input ${JSON.stringify(event)}`, async () => {
+    const f = fixture();
+    await assert.rejects(f.invoke(event), ClockError);
+    assert.equal(f.secretReads(), 0);
+  });
+}
+
+test('rejects invalid app identity before accessing secrets', async () => {
+  const f = fixture({config: {installationId: '../../other'}});
+  await assert.rejects(f.invoke(), {code: 'invalid_app_configuration'});
+  assert.equal(f.secretReads(), 0);
+});
+
+test('accepts a GitHub client ID as JWT issuer', async () => {
+  const f = fixture({config: {appId: 'Iv23li.SyntheticClientId'}});
+  assert.deepEqual(await f.invoke(), {state: 'dispatched'});
+});
+
+for (const options of [{secretError: true}, {secret: 'invalid JSON'}, {secret: '{"private_key":"invalid pem"}'}]) {
+  test(`secret and key failures expose no underlying secret/cause (${Object.keys(options)[0]})`, async () => {
+    const f = fixture(options);
+    await assert.rejects(f.invoke(), error => error instanceof ClockError &&
+      !error.message.includes('NEVER_EXPORT') && !error.cause);
+    assert.equal(f.calls.length, 0);
+  });
+}
+
+for (const httpStatus of [401,403,429,500]) {
+  test(`HTTP ${httpStatus} is visible as a sanitized error without dispatch`, async () => {
+    const f = fixture({httpStatus});
+    await assert.rejects(f.invoke(), error => error instanceof ClockError &&
+      !error.message.includes('NEVER_EXPORT') && !error.cause);
+    assert.equal(f.calls.length, 1);
+  });
+}
+
+test('transport failures and failed dispatches are not reported as success', async () => {
+  await assert.rejects(fixture({transportError: true}).invoke(), {code: 'github_transport_failure'});
+  await assert.rejects(fixture({dispatchStatus: 503}).invoke(), {code: 'github_request_failed'});
+});
+
+test('rejects overprivileged or expired installation tokens', async () => {
+  for (const options of [{permissions: {actions: 'write', contents: 'write'}}, {expirySeconds: 30}]) {
+    const f = fixture(options);
+    await assert.rejects(f.invoke(), {code: 'invalid_installation_token'});
+    assert.equal(f.calls.length, 1);
+  }
+});
+
+test('malformed, future and oversized run lists fail without dispatch', async () => {
+  for (const options of [
+    {runResponse: new Response('not json')},
+    {runResponse: Response.json({})},
+    {runResponse: new Response('x'.repeat(262145))},
+    {runs: [run({updated_at: iso(180)})]},
+  ]) {
+    const f = fixture(options);
+    await assert.rejects(f.invoke(), ClockError);
+    assert.equal(f.calls.length, 2);
+  }
+});
