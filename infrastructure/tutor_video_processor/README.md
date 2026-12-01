@@ -11,13 +11,16 @@ The subsequent application release adds an explicit shared-content policy:
 portraits and illustrations in slides may remain, while the existing approved
 layout, participant-strip exclusion, verified-camera selection and unknown-layout
 slates remain in force. `release_commit` selects the exact reviewed CI/CD release
-tag, resolved to an immutable ECR digest during planning. The default is the
-merged source PR #873 release, including verified pre-share galleries and exact
+tag, resolved to an immutable ECR digest during planning. The image incorporates the
+source PR #873 release, including verified pre-share galleries and exact
 source-frame verification, #872 playback policy, #870 full-speaker support, the #862 portrait policy, #863 stricter
 cache-retry protection and #865 explicit attendance aliases for eligible lecturers.
 Those aliases require an operator selection and directory/member validation;
 additional Microsoft emails are never automatically trusted. No mutable staging
 image tag is used for this task.
+The current default selects merged application PR #885, including the #877
+frame-preservation/share-layout repair and worker incident diagnostics. Its
+normal main CI/CD must pass before applying the corresponding immutable image.
 The processor alone receives `TUTOR_VIDEO_ALLOW_SHARED_CONTENT_FACES=true`.
 In this explicit allow mode, the processor skips slide face scans whose result
 cannot change the decision. Camera identity checks and layout/participant-pixel
@@ -90,13 +93,20 @@ On the first deployment only, create this component's `london` workspace. Never
 create an empty replacement workspace in the parent root. Saved plans, state
 and private inputs must remain outside Git.
 
-For the current **monitor-only deployment**, inspect the saved plan JSON before
-apply: the only managed changes must be creation of `aws_iam_role.video_monitor`
-and `aws_iam_role_policy.video_monitor`. Expect **2 to add, 0 to change, 0 to
-destroy**. The processor must be a no-op, retaining revision 11 and its existing
-immutable image/resources. Any processor replacement or other resource change
-requires a separate reviewed release plan. Read the new reader ARN using
+For the **monitor-only deployment** (PR #12, already applied), the saved plan JSON before
+apply permitted only creation of `aws_iam_role.video_monitor`
+and `aws_iam_role_policy.video_monitor`: **2 to add, 0 to change, 0 to
+destroy**. The processor remained a no-op at revision 11 with its existing
+immutable image/resources. Read the reader ARN using
 `terraform output -raw video_worker_reader_role_arn`.
+
+For the current **PR #885 processor diagnostic release**, expect **1 to add,
+0 to change, 1 to destroy**: only `aws_ecs_task_definition.processor` is replaced,
+with `skip_destroy=true` retaining revision 11 ACTIVE. The full request comparison
+must differ only in its immutable image digest. The monitor role/policy and all
+other managed resources must be no-ops. CPU 4096, memory 8192 MiB, 30 GiB disk,
+X86_64, roles, secrets, logging, command and network stay unchanged. This is a
+separate reviewed forward image release, not a repeat of the monitor-only plan.
 
 The historical first key-repair deployment created only
 `aws_ecs_task_definition.processor`. Its comparison to revision 6 allowed only
@@ -127,6 +137,17 @@ revision 9 ACTIVE and smoke-test the new revision before changing the tutor
 policy. Part selection and Coaches processing are outside this release.
 
 ## Application activation and recovery
+
+The PR #885 source release is `9f0c9b938830cbb429f76d1a77710ea9db22a47a`.
+Its processor adds safe code-failure diagnostics and stops repeating known
+TypeError/KeyError/AttributeError preparation faults until a reviewed new image
+is selected. Crop, identity, quality, encoding, routing and capacity are unchanged.
+Activate its exact Terraform-created ARN only after source CI/CD, plan review,
+registered-definition comparison and no-drift verification. Preserve the original
+activation timestamp, private network and six-job limit. Do not add a post-encode
+review approval: this release does not fix a privacy/layout hold. The old
+revision-10-to-11 approval expires when changing revisions; the opening on
+revision 7 remains held. Only the real scheduled worker may resume media work.
 
 The PR #877 repair selects merged application release
 `d99c1a65fc1cd97e8267a013dc8f268a7e5d027a`. Its processor change is image-only
