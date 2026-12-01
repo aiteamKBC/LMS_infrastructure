@@ -35,6 +35,27 @@ content-face holds. This setting does not allow participant-strip pixels.
 
 ## Resource ownership and state
 
+This component also owns the newly introduced `lms-staging-video-incident-reader`
+role and its `sanitized-health-read` inline policy. Its exact immutable GitHub
+repo/main OIDC subject and sts audience are required. It can only GetObject on
+`lms-staging-files-824892928722/_system/video-worker/status-v1.json`; it has no
+list, media, secrets, database, KMS, compute or deployment permissions. Existing
+roles, buckets, lifecycle rules and the parent state are unchanged. For adding
+only this monitor, the plan is **2 to add, 0 to change, 0 to destroy**.
+
+The unattached `video_monitor_api_baseline.json` is the reproducible output of:
+
+```powershell
+uvx iam-policy-autopilot@latest generate-policies E:\LMS_v2\.github\ci\video_worker_aws.py --region eu-west-2 --account 824892928722 --service-hints s3 --tf-dir E:\LMS_infrastructure\infrastructure\tutor_video_processor --pretty
+```
+
+Generated with tool version 0.4.0. Terraform filters that API baseline down to
+the ordinary GetObject operation and binds its resource to the exact health
+object. Optional version/tag/legal-hold, Object Lambda and KMS permissions in
+the baseline are not attached. The report uses ordinary AES256 encryption.
+Set GitHub `VIDEO_WORKER_READER_ROLE_ARN` to the output after reviewed apply;
+enable the report control and monitor only after the application deploy passes.
+
 The parent `infrastructure/` root continues to own revision 6, session-worker,
 IAM and the cache bucket. This root reads revision 6 as data and creates a new
 revision as a different AWS object. There are no imports and no shared managed
@@ -69,11 +90,19 @@ On the first deployment only, create this component's `london` workspace. Never
 create an empty replacement workspace in the parent root. Saved plans, state
 and private inputs must remain outside Git.
 
-Before applying, inspect the plan JSON: exactly one managed resource may be
-created, `aws_ecs_task_definition.processor`. Compare the entire task definition
-to revision 6: the only ECS request difference must be the additional secret
-reference. Image digest, CPU, memory, roles, disk, command, logging and existing
-secret references must be identical. `skip_destroy` retains old revisions.
+For the current **monitor-only deployment**, inspect the saved plan JSON before
+apply: the only managed changes must be creation of `aws_iam_role.video_monitor`
+and `aws_iam_role_policy.video_monitor`. Expect **2 to add, 0 to change, 0 to
+destroy**. The processor must be a no-op, retaining revision 11 and its existing
+immutable image/resources. Any processor replacement or other resource change
+requires a separate reviewed release plan. Read the new reader ARN using
+`terraform output -raw video_worker_reader_role_arn`.
+
+The historical first key-repair deployment created only
+`aws_ecs_task_definition.processor`. Its comparison to revision 6 allowed only
+the additional secret reference, with image digest, CPU, memory, roles, disk,
+command, logging and existing references identical. That historical one-resource
+gate does not apply to the monitor-only plan. `skip_destroy` retains old revisions.
 
 The initial key repair created revision 7. Updating the release/policy replaces
 the component's task-definition revision in Terraform: expect one create and
