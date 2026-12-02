@@ -53,6 +53,29 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.17.2
-      - run: terraform fmt -check
+      - run: terraform fmt -check -recursive
       - run: terraform init -backend=false -input=false -lockfile=readonly
       - run: terraform validate -no-color
+      - name: Verify opt-in clock and missing-key guards using isolated mock AWS
+        env:
+          TF_WORKSPACE: london
+        run: |
+          python3 -B monitor_clock/build.py "${RUNNER_TEMP}/video-monitor-clock.zip"
+          terraform test -no-color -var="video_monitor_clock_package_path=${RUNNER_TEMP}/video-monitor-clock.zip"
+
+  video-monitor-clock-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infrastructure/tutor_video_processor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify clock auth, retries and duplicate suppression without network or credentials
+        run: node --test monitor_clock/clock.test.mjs
+      - name: Check Lambda entrypoint syntax and deterministic private packaging
+        run: |
+          node --check monitor_clock/index.mjs
+          python3 -B -m unittest discover -s monitor_clock -p 'test_*.py' -v
