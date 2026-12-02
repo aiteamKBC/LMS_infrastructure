@@ -23,10 +23,19 @@ cache-retry protection and #865 explicit attendance aliases for eligible lecture
 Those aliases require an operator selection and directory/member validation;
 additional Microsoft emails are never automatically trusted. No mutable staging
 image tag is used for this task.
-The current default selects merged application PR #930, including the #885/#877
-worker repairs, verified camera restoration, recording-scoped guest confirmation
-and bounded preview recovery. Its
-normal main CI/CD must pass before applying the corresponding immutable image.
+The current default selects merged main
+`942a984c362b728f83fbe7aa236a2b8ff70506e0`, including reviewed video PR #931
+and subsequent course-file recovery PR #934. PR #934 leaves the video code
+unchanged. This release includes the earlier worker/camera
+repairs and adds exact-primary teaching grants despite legacy administrative
+rows, separately verified lecturer tiles, four-tile/16:10 layouts, and explicit
+forward request/receipt compatibility. Source frames/FPS and participant exclusion
+remain mandatory. Its normal main CI/CD must pass before applying the immutable
+image. Reviewed silent standalone openings use source-bound journals and ordinary
+worker publication; they are explicitly excluded, never falsely marked ready.
+Optional missing-camera diagnoses are enabled only after the matching reader and
+worker release. Identity/layout fixes still require review; the existing narrow
+numeric-retry automatic merge policy is unchanged.
 The processor alone receives `TUTOR_VIDEO_ALLOW_SHARED_CONTENT_FACES=true`.
 In this explicit allow mode, the processor skips slide face scans whose result
 cannot change the decision. Camera identity checks and layout/participant-pixel
@@ -114,9 +123,9 @@ other managed resources must be no-ops. CPU 4096, memory 8192 MiB, 30 GiB disk,
 X86_64, roles, secrets, logging, command and network stay unchanged. This is a
 separate reviewed forward image release, not a repeat of the monitor-only plan.
 
-For the **PR #930 camera release**, expect **1 to add, 0 to change, 1 to destroy**:
+For the **PR #931 general camera release**, expect **1 to add, 0 to change, 1 to destroy**:
 only the processor's immutable image changes. `skip_destroy=true` retains revision
-12 ACTIVE for running jobs and rollback. CPU, memory, disk, architecture, roles,
+13 ACTIVE for running jobs and rollback. CPU, memory, disk, architecture, roles,
 secrets, command, logging and network stay identical; the monitor role/policy are
 no-ops and the optional monitor clock stays disabled. Apply only after this exact
 merged application commit passes normal CI/CD and its live worker digest matches.
