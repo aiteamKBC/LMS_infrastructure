@@ -210,7 +210,7 @@ resource "aws_ecs_task_definition" "session_worker" {
   cpu                      = var.session_worker_cpu
   memory                   = var.session_worker_memory
   execution_role_arn       = aws_iam_role.task_execution.arn
-  task_role_arn            = aws_iam_role.tutor_video["dispatch"].arn
+  task_role_arn            = module.tutor_video.dispatch_role_arn
 
   lifecycle {
     # An older revision in the existing state must not be replaced during

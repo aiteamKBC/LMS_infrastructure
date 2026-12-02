@@ -9,11 +9,20 @@ resource "aws_lb" "main" {
   name               = "${local.name}-alb"
   load_balancer_type = "application"
   internal           = false
-  security_groups    = [aws_security_group.alb.id]
+  security_groups    = [aws_security_group.alb.id, aws_security_group.alb_https.id] # port 80 / port 443 (origin_https.tf)
   subnets            = aws_subnet.public[*].id
 
   # Idle WebSocket (chat) and large evidence uploads need more than the 60s default
   idle_timeout = 300
+
+  # Access logs to the audit bucket (audit.tf), kept 90 days
+  access_logs {
+    bucket  = aws_s3_bucket.logs.id
+    prefix  = "alb"
+    enabled = true
+  }
+
+  depends_on = [aws_s3_bucket_policy.logs]
 
   tags = { Name = "${local.name}-alb" }
 }

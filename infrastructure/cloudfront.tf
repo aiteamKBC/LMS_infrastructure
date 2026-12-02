@@ -69,9 +69,18 @@ locals {
 }
 
 resource "aws_cloudfront_distribution" "main" {
+  # Switch the origin to HTTPS only after the load balancer can take it:
+  # 443 open, listener and header rules in place (origin_https.tf)
+  depends_on = [
+    aws_vpc_security_group_ingress_rule.alb_https_from_cloudfront,
+    aws_lb_listener_rule.api_https,
+    aws_lb_listener_rule.default_https,
+  ]
+
   enabled             = true
   comment             = "${local.name} - LMS frontend + API"
   default_root_object = "index.html"
+  web_acl_id          = aws_wafv2_web_acl.cloudfront.arn # AWS WAF (waf.tf)
   aliases             = var.attach_domain ? [var.domain_name] : []
   price_class         = "PriceClass_100" # edge locations in Europe and North America
   http_version        = "http2and3"
@@ -89,9 +98,17 @@ resource "aws_cloudfront_distribution" "main" {
     custom_origin_config {
       http_port              = 80
       https_port             = 443
-      origin_protocol_policy = "http-only" # the load balancer has no certificate yet
+      origin_protocol_policy = var.origin_https ? "https-only" : "http-only" # HTTPS + secret header once origin_https is on
       origin_ssl_protocols   = ["TLSv1.2"]
       origin_read_timeout    = 60
+    }
+
+    dynamic "custom_header" {
+      for_each = var.origin_https ? [1] : []
+      content {
+        name  = "X-Origin-Verify"
+        value = var.origin_verify_secret
+      }
     }
   }
 
@@ -123,6 +140,13 @@ resource "aws_cloudfront_distribution" "main" {
       origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer.id
       compress                 = true
     }
+  }
+
+  # Standard access logs to the audit bucket (audit.tf), kept 90 days
+  logging_config {
+    bucket          = aws_s3_bucket.logs.bucket_domain_name
+    prefix          = "cloudfront/"
+    include_cookies = false
   }
 
   restrictions {
