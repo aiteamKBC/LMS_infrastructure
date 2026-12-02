@@ -67,9 +67,14 @@ resource "aws_wafv2_web_acl" "cloudfront" {
           vendor_name = "AWS"
           name        = rule.value.name
 
-          # Uploads and large JSON bodies are legitimate here
+          # Kept on "count" even in block mode: they match real LMS traffic
+          # (checked 2 Dec 2026, V2 step A2):
+          #   SizeRestrictions_BODY         uploads, large curriculum JSON
+          #   SizeRestrictions_QUERYSTRING  learner-directory counts, quality tickets
+          #   CrossSiteScripting_BODY       learners' monthly reflections (rich text)
+          #   NoUserAgent_HEADER            sign-in / me calls from some clients
           dynamic "rule_action_override" {
-            for_each = rule.key == "common" ? ["SizeRestrictions_BODY"] : []
+            for_each = rule.key == "common" ? ["SizeRestrictions_BODY", "SizeRestrictions_QUERYSTRING", "CrossSiteScripting_BODY", "NoUserAgent_HEADER"] : []
             content {
               name = rule_action_override.value
               action_to_use {
