@@ -30,7 +30,7 @@ data "aws_secretsmanager_secret" "app" {
 variable "release_commit" {
   description = "Exact merged main commit whose normal CI/CD release has passed."
   type        = string
-  default     = "9f0c9b938830cbb429f76d1a77710ea9db22a47a"
+  default     = "eb7bb41e7063de49db8899058b9dcce213a64319"
   validation {
     condition     = can(regex("^[a-f0-9]{40}$", var.release_commit))
     error_message = "Select an exact reviewed release commit, never a mutable staging tag."
