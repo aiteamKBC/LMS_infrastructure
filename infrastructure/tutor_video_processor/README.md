@@ -23,8 +23,9 @@ cache-retry protection and #865 explicit attendance aliases for eligible lecture
 Those aliases require an operator selection and directory/member validation;
 additional Microsoft emails are never automatically trusted. No mutable staging
 image tag is used for this task.
-The current default selects merged application PR #885, including the #877
-frame-preservation/share-layout repair and worker incident diagnostics. Its
+The current default selects merged application PR #930, including the #885/#877
+worker repairs, verified camera restoration, recording-scoped guest confirmation
+and bounded preview recovery. Its
 normal main CI/CD must pass before applying the corresponding immutable image.
 The processor alone receives `TUTOR_VIDEO_ALLOW_SHARED_CONTENT_FACES=true`.
 In this explicit allow mode, the processor skips slide face scans whose result
@@ -105,13 +106,31 @@ destroy**. The processor remained a no-op at revision 11 with its existing
 immutable image/resources. Read the reader ARN using
 `terraform output -raw video_worker_reader_role_arn`.
 
-For the current **PR #885 processor diagnostic release**, expect **1 to add,
+For the previous **PR #885 processor diagnostic release**, the plan was **1 to add,
 0 to change, 1 to destroy**: only `aws_ecs_task_definition.processor` is replaced,
 with `skip_destroy=true` retaining revision 11 ACTIVE. The full request comparison
 must differ only in its immutable image digest. The monitor role/policy and all
 other managed resources must be no-ops. CPU 4096, memory 8192 MiB, 30 GiB disk,
 X86_64, roles, secrets, logging, command and network stay unchanged. This is a
 separate reviewed forward image release, not a repeat of the monitor-only plan.
+
+For the **PR #930 camera release**, expect **1 to add, 0 to change, 1 to destroy**:
+only the processor's immutable image changes. `skip_destroy=true` retains revision
+12 ACTIVE for running jobs and rollback. CPU, memory, disk, architecture, roles,
+secrets, command, logging and network stay identical; the monitor role/policy are
+no-ops and the optional monitor clock stays disabled. Apply only after this exact
+merged application commit passes normal CI/CD and its live worker digest matches.
+
+Activate the new versioned ARN through `configure_tutor_video`, preserving its
+activation timestamp, private network and six-job capacity. This activation does
+not approve recovery of existing privacy holds. The selected completed recordings
+are queued separately through `rebuild_tutor_recording`; the normal worker keeps
+their existing players available until verified replacements are ready. A guest
+confirmation uses `approve_tutor_recording_guest` and an immutable, recording-only
+journal. Fresh confirmation must target the current render head. It can justify
+one current-revision rebuild; inherited consent alone cannot create another.
+Reference poses must already match the verified face; an unchanged name plate
+cannot promote a failed identity match. No media is uploaded by the operator.
 
 The historical first key-repair deployment created only
 `aws_ecs_task_definition.processor`. Its comparison to revision 6 allowed only
