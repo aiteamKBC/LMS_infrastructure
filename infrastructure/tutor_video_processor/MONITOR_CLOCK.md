@@ -1,6 +1,10 @@
 # Independent video worker monitor clock
 
-Status: **prepared, disabled by default, not live**. The existing media worker,
+Status: **London activation configured for the verified dedicated App**. Actual
+deployment and two-tick acceptance must be checked in the activation PR receipt.
+App ID `6039008`, client ID `Iv23liQDWlqNmGwrjtfH`, installation `188566151` were
+verified against GitHub: only `aiteamKBC/LMS_v2` (ID `1339229648`), Actions write
+and Metadata read. The private key is never committed. The existing media worker,
 processor, routing, caption retries and merged-main repair system keep their
 current behavior. Missing native GitHub timer acceptance is tracked in
 [LMS_v2 issue 901](https://github.com/aiteamKBC/LMS_v2/issues/901).
@@ -78,12 +82,15 @@ also owns the processor and incident-reader role. The missing parent-root state
 must not be replaced or reconstructed. Keep plans/state/private inputs outside
 Git. No resource from the existing processor/reader/worker should change.
 
-This PR's defaults keep both `video_monitor_clock_enabled` and
-`video_monitor_clock_key_secret_enabled` false: **No changes**. Disabled code
-does not create resources or incur clock charges.
+The original source PR #14 defaulted both clock flags to false. The current
+London configuration enables both flags and records the verified public App IDs
+so an ordinary plan matches the selected live configuration after activation.
+Before initial activation, explicitly setting both flags false creates no
+clock resources. After activation, disabling is a reviewed removal of clock
+resources; retain the secret flag because it has prevent_destroy.
 
 After review/merge, bootstrap metadata only with
-`-var=video_monitor_clock_key_secret_enabled=true` and leave the clock disabled.
+`-var=video_monitor_clock_key_secret_enabled=true -var=video_monitor_clock_enabled=false`.
 The expected plan is **1 to add, 0 to change, 0 to destroy**: only
 `aws_secretsmanager_secret.video_monitor_clock[0]`. Apply only the reviewed saved
 plan through the normal infrastructure process, then save the private key value
@@ -93,7 +100,8 @@ resource or read the value through Terraform.
 Build the reviewed runtime package outside the repository:
 
 ```powershell
-python -B monitor_clock/build.py E:/LMS_private/video-monitor-clock.zip
+$clockPackage = Join-Path (Split-Path (git rev-parse --show-toplevel) -Parent) '.lms-infrastructure-assets/video-monitor-clock.zip'
+python -B monitor_clock/build.py $clockPackage
 ```
 
 The deterministic ZIP contains only `index.mjs` and `clock.mjs`; it uses the AWS
@@ -102,7 +110,13 @@ reproduced. The application runtime uses Node.js crypto for RS256; no third-part
 JWT library, native binary, public endpoint or separate packaging provider is
 added.
 
-For activation, provide these nonsecret values in a **new reviewed plan**:
+This generated path is outside the repository and is the portable Terraform
+default. Rebuild it in each clean checkout before planning. An explicit private
+absolute `video_monitor_clock_package_path` override remains supported. Neither
+the archive nor a machine-specific package path belongs in Git.
+
+For activation, verify these nonsecret values in a **new reviewed plan** (the
+current London defaults already select the verified App/installation):
 
 - `video_monitor_clock_key_secret_enabled=true` (retain key metadata).
 - `video_monitor_clock_enabled=true`.
@@ -118,8 +132,10 @@ App IDs is **not deployable** and proves neither GitHub authentication nor live
 timer operation. Regenerate the package/plan after any runtime source edit.
 
 Review the actual account/secret/App installation and saved plan before apply.
-No `terraform apply`, `terraform import`, credential upload, GitHub App creation
-or AWS clock activation was performed while preparing this PR.
+The original source PR #14 performed no apply, credential upload, App creation
+or clock activation. The separate activation receipt records the actual staged
+bootstrap, secret storage, final apply and genuine timed-run evidence. Never
+infer live acceptance from this runbook or a preview plan alone.
 
 Acceptance requires two genuine timed invocations, successful main monitor
 collection, no duplicate media work, no changes to existing ECS resources, and
@@ -140,7 +156,8 @@ $0.0240 Lambda compute, $0.000576 requests and $0.00288 Scheduler before its
 free allowance. This is a calculated estimate, **not a measured runtime or
 invoice**, and excludes tax, logs, failure-queue operations, all video traffic
 and all model usage. Shared free allowances/credits can reduce it; failure and
-retry traffic can increase it. No clock resource has been created in this PR.
+retry traffic can increase it. This is the original source PR's illustrative
+estimate; the activation receipt records the resources actually created.
 Sources: [Secrets Manager](https://aws.amazon.com/secrets-manager/pricing/),
 [CloudWatch](https://aws.amazon.com/cloudwatch/pricing/),
 [Lambda](https://aws.amazon.com/lambda/pricing/),
@@ -154,7 +171,7 @@ terraform validate -no-color
 terraform test -no-color -var=video_monitor_clock_package_path=E:/LMS_private/video-monitor-clock.zip
 ```
 
-Terraform's four guard tests use only a mocked AWS provider. The successful
+Terraform's five guard tests use only a mocked AWS provider. The successful
 activation case simulates apply into in-memory fake state so deferred version
 postconditions can execute; they make no AWS calls and do not use the live
 workspace's resource state. A normal `terraform apply` was not run.

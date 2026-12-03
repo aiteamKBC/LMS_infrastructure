@@ -177,8 +177,8 @@ running worker digest are verified. Expect an image-only processor replacement
 with `skip_destroy=true` retaining revision14 ACTIVE. Keep4096CPU,8192MiB,
 30GiB, X86_64, IAM, secrets, logging, command, network and six-job capacity.
 The existing London component state owns revision14; do not use the parent root
-or replay any earlier saved plan. The independent monitor clock remains disabled
-until its dedicated GitHub App authentication and reviewed activation are ready.
+or replay any earlier saved plan. The independent monitor clock is activated
+separately using its verified dedicated App and reviewed activation receipt.
 
 Caption retries and legacy ready-reference text recovery are performed by the
 ordinary session worker, preserving playable GUIDs, original text and caption
