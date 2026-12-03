@@ -39,7 +39,7 @@ variable "video_monitor_clock_package_path" {
 }
 
 locals {
-  clock_package_path = var.video_monitor_clock_package_path != "" ? var.video_monitor_clock_package_path : abspath("${path.module}/../../../.lms-infrastructure-assets/video-monitor-clock.zip")
+  clock_package_path = var.video_monitor_clock_package_path != "" ? var.video_monitor_clock_package_path : "${path.module}/../../../.lms-infrastructure-assets/video-monitor-clock.zip"
   clock_count        = var.video_monitor_clock_enabled ? 1 : 0
   clock_secret_count = var.video_monitor_clock_key_secret_enabled || var.video_monitor_clock_enabled ? 1 : 0
   clock_name         = "lms-staging-video-monitor-clock"
