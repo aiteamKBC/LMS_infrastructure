@@ -1,21 +1,21 @@
-# Optional independent repair-monitor clock. Defaults create nothing and do not
-# change the ECS processor, worker, existing reader role or parent state.
+# Independent repair-monitor clock for the verified London installation.
+# Activation does not change ECS, the existing reader role or parent state.
 variable "video_monitor_clock_enabled" {
   description = "Enable only after the dedicated GitHub App and secret are verified and this plan is reviewed."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "video_monitor_clock_key_secret_enabled" {
   description = "Bootstrap dedicated secret metadata first; put its private key in Secrets Manager outside Terraform state."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "video_monitor_clock_app_id" {
   description = "Dedicated GitHub App client ID (recommended) or numeric app ID; not a credential."
   type        = string
-  default     = ""
+  default     = "Iv23liQDWlqNmGwrjtfH"
   validation {
     condition     = var.video_monitor_clock_app_id == "" || can(regex("^([1-9][0-9]*|Iv[0-9A-Za-z.]+)$", var.video_monitor_clock_app_id))
     error_message = "Use a GitHub App client ID or numeric app ID."
@@ -25,7 +25,7 @@ variable "video_monitor_clock_app_id" {
 variable "video_monitor_clock_installation_id" {
   description = "Installation of that App restricted to aiteamKBC/LMS_v2."
   type        = string
-  default     = ""
+  default     = "188566151"
   validation {
     condition     = var.video_monitor_clock_installation_id == "" || can(regex("^[1-9][0-9]*$", var.video_monitor_clock_installation_id))
     error_message = "Use the numeric GitHub App installation ID."
@@ -33,12 +33,13 @@ variable "video_monitor_clock_installation_id" {
 }
 
 variable "video_monitor_clock_package_path" {
-  description = "Private local ZIP produced by monitor_clock/build.py from the reviewed source."
+  description = "Optional generated ZIP override; defaults outside Git to the repository parent's .lms-infrastructure-assets directory."
   type        = string
   default     = ""
 }
 
 locals {
+  clock_package_path = var.video_monitor_clock_package_path != "" ? var.video_monitor_clock_package_path : "${path.module}/../../../.lms-infrastructure-assets/video-monitor-clock.zip"
   clock_count        = var.video_monitor_clock_enabled ? 1 : 0
   clock_secret_count = var.video_monitor_clock_key_secret_enabled || var.video_monitor_clock_enabled ? 1 : 0
   clock_name         = "lms-staging-video-monitor-clock"
@@ -135,8 +136,8 @@ resource "aws_lambda_function" "video_monitor_clock" {
   runtime          = "nodejs24.x"
   architectures    = ["arm64"]
   handler          = "index.handler"
-  filename         = var.video_monitor_clock_package_path
-  source_code_hash = var.video_monitor_clock_enabled ? filebase64sha256(var.video_monitor_clock_package_path) : null
+  filename         = local.clock_package_path
+  source_code_hash = var.video_monitor_clock_enabled ? filebase64sha256(local.clock_package_path) : null
   memory_size      = 128
   timeout          = 35
   # This account has a 10-concurrency Lambda quota. Reserving even 1 would fail

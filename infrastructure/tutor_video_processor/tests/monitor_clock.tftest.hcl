@@ -65,17 +65,24 @@ override_data {
   }
 }
 
-run "default_creates_no_clock_or_key" {
+run "explicit_disable_creates_no_clock_or_key" {
   command = plan
+  variables {
+    video_monitor_clock_enabled            = false
+    video_monitor_clock_key_secret_enabled = false
+  }
   assert {
     condition     = length(aws_lambda_function.video_monitor_clock) == 0 && length(aws_secretsmanager_secret.video_monitor_clock) == 0
-    error_message = "Default configuration must create no clock or private-key metadata."
+    error_message = "Explicit disable must create no clock or private-key metadata."
   }
 }
 
 run "bootstrap_creates_key_metadata_without_running_a_clock" {
   command = plan
-  variables { video_monitor_clock_key_secret_enabled = true }
+  variables {
+    video_monitor_clock_enabled            = false
+    video_monitor_clock_key_secret_enabled = true
+  }
   assert {
     condition     = length(aws_secretsmanager_secret.video_monitor_clock) == 1 && length(aws_lambda_function.video_monitor_clock) == 0 && length(aws_scheduler_schedule.video_monitor_clock) == 0
     error_message = "Key bootstrap must not activate a timer or Lambda."
@@ -92,6 +99,17 @@ run "enable_clock_with_current_key_metadata" {
   assert {
     condition     = length(aws_scheduler_schedule.video_monitor_clock) == 1 && aws_lambda_function.video_monitor_clock[0].environment[0].variables.GITHUB_APP_KEY_SECRET_ARN == data.aws_secretsmanager_secret_versions.video_monitor_clock[0].secret_arn
     error_message = "Activation must use the dedicated metadata-verified key."
+  }
+}
+
+run "default_london_activation_uses_verified_installation" {
+  command = plan
+  assert {
+    condition = (length(aws_lambda_function.video_monitor_clock) == 1 &&
+      length(aws_secretsmanager_secret.video_monitor_clock) == 1 &&
+      aws_lambda_function.video_monitor_clock[0].environment[0].variables.GITHUB_APP_ID == "Iv23liQDWlqNmGwrjtfH" &&
+    aws_lambda_function.video_monitor_clock[0].environment[0].variables.GITHUB_INSTALLATION_ID == "188566151")
+    error_message = "The London activation must select the verified dedicated App and installation."
   }
 }
 
