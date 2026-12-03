@@ -9,11 +9,20 @@ resource "aws_lb" "main" {
   name               = "${local.name}-alb"
   load_balancer_type = "application"
   internal           = false
-  security_groups    = [aws_security_group.alb.id]
+  security_groups    = [aws_security_group.alb.id, aws_security_group.alb_https.id] # port 80 / port 443 (origin_https.tf)
   subnets            = aws_subnet.public[*].id
 
   # Idle WebSocket (chat) and large evidence uploads need more than the 60s default
   idle_timeout = 300
+
+  # Access logs to the audit bucket (audit.tf), kept 90 days
+  access_logs {
+    bucket  = aws_s3_bucket.logs.id
+    prefix  = "alb"
+    enabled = true
+  }
+
+  depends_on = [aws_s3_bucket_policy.logs]
 
   tags = { Name = "${local.name}-alb" }
 }
@@ -36,6 +45,12 @@ resource "aws_lb_target_group" "api" {
   # in progress, so one slow task doesn't keep receiving an equal share and
   # queue them up (seen at 2000+ users with round robin)
   load_balancing_algorithm_type = var.lb_algorithm
+
+  # Shared APIs (day-api / night-api + the API's own service): a new task gets
+  # its full share of traffic gradually over shared_slow_start seconds, so a
+  # dedicated service starting under pressure isn't flooded while it warms up.
+  # Needs round_robin (var.lb_algorithm).
+  slow_start = contains(local.night_services, each.key) ? var.shared_slow_start : 0
 
   health_check {
     path    = var.health_check_path # answered by config/health.py

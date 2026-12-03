@@ -130,8 +130,9 @@ resource "aws_cloudwatch_metric_alarm" "api_fast" {
 
 # Class hours (var.daytime_min_counts): raise the minimum before learners
 # arrive and put it back afterwards; auto scaling still adds tasks above it.
+# Not for the APIs day-api serves (day.tf): their own services stay at 0.
 resource "aws_appautoscaling_scheduled_action" "daytime_start" {
-  for_each = { for k, v in var.daytime_min_counts : k => v if contains(keys(local.api_services), k) }
+  for_each = { for k, v in var.daytime_min_counts : k => v if contains(keys(local.api_services), k) && !contains(local.day_shared_services, k) }
 
   name               = "${local.name}-${replace(each.key, "_", "-")}-daytime-start"
   service_namespace  = aws_appautoscaling_target.api[each.key].service_namespace
@@ -170,9 +171,17 @@ resource "aws_appautoscaling_scheduled_action" "daytime_end" {
 # keeps it at 100, i.e. running = busy + headroom. The load per worker is
 # capped at 1.5 so one queueing spike can at most about double the tasks in
 # a step (the burst rule adds more on top). Scale-in, as for CPU, only when
-# every policy agrees.
+# every policy agrees. var.headroom_task_overrides sets a different number of
+# spare tasks per API (0 = no headroom policy for that API).
+locals {
+  headroom_tasks = {
+    for k in keys(local.api_services) : k => lookup(var.headroom_task_overrides, k, var.headroom_tasks)
+    if lookup(var.headroom_task_overrides, k, var.headroom_tasks) > 0
+  }
+}
+
 resource "aws_appautoscaling_policy" "api_headroom" {
-  for_each = var.fast_scale_out && var.headroom_tasks > 0 ? local.api_services : {}
+  for_each = var.fast_scale_out ? local.headroom_tasks : {}
 
   name               = "${local.name}-${replace(each.key, "_", "-")}-headroom"
   policy_type        = "TargetTrackingScaling"
@@ -222,12 +231,12 @@ resource "aws_appautoscaling_policy" "api_headroom" {
 
       metrics {
         id          = "headroom"
-        label       = "Busy plus ${var.headroom_tasks} spare tasks, % of running"
+        label       = "Busy plus ${each.value} spare tasks, % of running"
         return_data = true
         expression = format(
           "100 * (MIN([load, load * 0 + 1.5]) / %s + %d / reports)",
           var.busy_concurrency,
-          var.headroom_tasks * try(var.service_sizes[each.key].workers, var.web_workers) * 6,
+          each.value * try(var.service_sizes[each.key].workers, var.web_workers) * 6,
         )
       }
     }

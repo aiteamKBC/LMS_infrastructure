@@ -37,7 +37,7 @@ jobs:
         with:
           terraform_version: 1.17.2
       - name: Check recording infrastructure formatting
-        run: terraform fmt -check worker.tf tutor_video.tf iam.tf storage.tf
+        run: terraform fmt -check -recursive
       - name: Initialize the pinned provider without a backend or AWS credentials
         run: terraform init -backend=false -input=false -lockfile=readonly
       - name: Validate infrastructure without planning or applying
