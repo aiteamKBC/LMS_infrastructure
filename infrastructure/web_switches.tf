@@ -1,0 +1,39 @@
+# ------------------------------------------------------------
+# REL-8: emergency switches for the web services (improvement plan, M9 step 41).
+# See improvement-plan/m9/DEPENDENCIES.md, part 3.
+#
+# Background work that the app starts inside the web processes. Today these
+# settings are not set anywhere, so the code default ("true") applies. Listing
+# them here with the same values changes nothing in the app; it only turns
+# each one into a one-line edit + apply when it must be switched off.
+#
+# Why not ecs.tf's app_environment: the session worker uses app_environment
+# too, and its task definition has prevent_destroy. Any change there makes
+# `terraform plan` fail with "Instance cannot be destroyed" (tested 2 Dec).
+# Only the web services (ecs.tf, night.tf) get these.
+#
+# Changing a value restarts all 7 API services and night-api (rolling restart;
+# tasks are replaced one by one). The session worker is not touched.
+# ------------------------------------------------------------
+
+locals {
+  web_switches = {
+    # 4 background threads per web process (calendar, evidence x2, attendance)
+    # that run coaching-recording jobs; they start when a request queues a job
+    COACH_RECORDINGS_AUTOMATIC = "true"
+
+    # 30-second loop per web process that creates quality tickets for
+    # feedback responses (starts on the first /engagement_api/feedback/ request)
+    FEEDBACK_QUALITY_TICKET_WORKER = "true"
+
+    # Daily GOV.UK bank-holiday download in each web process
+    ENGLAND_HOLIDAY_AUTO_SYNC = "true"
+
+    # Curriculum cache warm-up after each start and after curriculum edits
+    # (curriculum-api and night-api web processes)
+    CURRICULUM_WARM = "true"
+
+    # Queue a background coach-dashboard rebuild after coaching data changes
+    COACH_DASHBOARD_BACKGROUND_REFRESH_ENABLED = "true"
+  }
+}

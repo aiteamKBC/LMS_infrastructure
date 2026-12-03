@@ -1,0 +1,24 @@
+# Provider downloads
+.terraform/
+
+# Zips built by archive_file (external_health.tf)
+.build/
+
+# Python helper bytecode
+__pycache__/
+*.pyc
+
+# State and plans contain secrets and real resource IDs
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# Real variable values (secrets)
+*.tfvars
+.tfvars
+
+# Load test account (LOADTEST_EMAIL / LOADTEST_PASSWORD)
+*.env
+improvement-plan/
+CLAUDE.md
+lg.txt

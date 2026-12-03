@@ -48,7 +48,7 @@ resource "aws_ecs_task_definition" "night" {
     portMappings = [{ containerPort = local.night_port, protocol = "tcp" }]
 
     environment = [
-      for k, v in merge(local.app_environment, {
+      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, {
         PORT                = tostring(local.night_port)
         WEB_CONCURRENCY     = tostring(var.night_size.workers)
         LOAD_METRIC_SERVICE = "night-api"
@@ -56,10 +56,10 @@ resource "aws_ecs_task_definition" "night" {
       { name = k, value = v }
     ]
 
-    secrets = [
+    secrets = concat([
       for k in local.app_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ]
+    ], local.evidrise_export_secrets) # evidrise_export.tf
 
     logConfiguration = {
       logDriver = "awslogs"
@@ -133,7 +133,8 @@ resource "aws_appautoscaling_target" "night" {
   max_capacity       = var.night_max_tasks
 
   lifecycle {
-    ignore_changes = [min_capacity]
+    # Scheduled actions own min/max capacity (night/day switch)
+    ignore_changes = [min_capacity, max_capacity]
   }
 }
 
@@ -253,7 +254,7 @@ resource "aws_appautoscaling_scheduled_action" "big_stop" {
 }
 
 # ... and back in the morning at the daytime minimum (daytime_min_counts,
-# else their normal minimum) with their normal maximum
+# else their normal minimum; 0 with day-api) with their normal maximum
 resource "aws_appautoscaling_scheduled_action" "big_start" {
   for_each = local.night_enabled ? toset(local.night_services) : toset([])
 
@@ -265,7 +266,9 @@ resource "aws_appautoscaling_scheduled_action" "big_start" {
   timezone           = var.daytime_timezone
 
   scalable_target_action {
-    min_capacity = min(lookup(var.daytime_min_counts, each.key, local.min_tasks[each.key]), aws_appautoscaling_target.api[each.key].max_capacity)
+    # With day-api (day.tf) the shared APIs stay at 0 and only start when
+    # busy (on_demand.tf); the minimum just opens the maximum again
+    min_capacity = contains(local.day_shared_services, each.key) ? 0 : min(lookup(var.daytime_min_counts, each.key, local.min_tasks[each.key]), aws_appautoscaling_target.api[each.key].max_capacity)
     max_capacity = aws_appautoscaling_target.api[each.key].max_capacity
   }
 }
@@ -275,7 +278,8 @@ resource "aws_appautoscaling_scheduled_action" "big_start" {
 variable "night_mode_services" {
   description = "APIs served by night-api outside class hours and stopped meanwhile (max 5: one target group each). Empty = night mode off"
   type        = list(string)
-  default     = ["learner_api", "login_api", "curriculum_api"]
+  # coach and engagement added 2 Dec 2026 with day-api: all 5 slots used
+  default = ["learner_api", "login_api", "curriculum_api", "coach_api", "engagement_api"]
   validation {
     condition     = length(var.night_mode_services) <= 5
     error_message = "An ECS service can be registered in at most 5 target groups."
@@ -289,7 +293,7 @@ variable "night_size" {
     memory  = number
     workers = number
   })
-  default = { cpu = 2048, memory = 8192, workers = 8 }
+  default = { cpu = 1024, memory = 8192, workers = 8 } # right-sized 2 Dec 2026 (Friday peak memory 62%)
 }
 
 variable "night_min_tasks" {

@@ -30,25 +30,25 @@ in the isolated plan. Private inventory, logs and plans remain outside Git.
 
 ## Import inventory
 
-Every address below has an `import {}` block in `tutor_video.tf`.
+Every address below has an `import {}` block in `main.tf`; the resources live in `modules/tutor-video/`.
 
 | Terraform address | AWS object / import ID |
 | --- | --- |
-| `aws_iam_role.tutor_video["execution"]` | `lms-staging-tutor-video-execution` |
-| `aws_iam_role.tutor_video["cache"]` | `lms-staging-tutor-video-cache` |
-| `aws_iam_role.tutor_video["dispatch"]` | `lms-staging-tutor-video-dispatch` |
-| `aws_iam_role_policy.tutor_video_execution` | `lms-staging-tutor-video-execution:processor-execution` |
-| `aws_iam_role_policy.tutor_video_cache` | `lms-staging-tutor-video-cache:prepared-output-recovery` |
-| `aws_iam_role_policy.tutor_video_app_files` | `lms-staging-tutor-video-dispatch:app-files` |
-| `aws_iam_role_policy.tutor_video_app_permissions` | `lms-staging-tutor-video-dispatch:app-permissions` |
-| `aws_iam_role_policy.tutor_video_dispatch` | `lms-staging-tutor-video-dispatch:tutor-video-dispatch` |
-| `aws_s3_bucket.tutor_video_cache` | `lms-staging-tutor-video-cache-824892928722` |
-| `aws_s3_bucket_public_access_block.tutor_video_cache` | Same bucket name |
-| `aws_s3_bucket_ownership_controls.tutor_video_cache` | Same bucket name |
-| `aws_s3_bucket_server_side_encryption_configuration.tutor_video_cache` | Same bucket name |
-| `aws_s3_bucket_policy.tutor_video_cache` | Same bucket name |
-| `aws_s3_bucket_lifecycle_configuration.tutor_video_cache` | Same bucket name |
-| `aws_ecs_task_definition.tutor_video` | `arn:aws:ecs:eu-west-2:824892928722:task-definition/lms-staging-tutor-video:6` |
+| `module.tutor_video.aws_iam_role.this["execution"]` | `lms-staging-tutor-video-execution` |
+| `module.tutor_video.aws_iam_role.this["cache"]` | `lms-staging-tutor-video-cache` |
+| `module.tutor_video.aws_iam_role.this["dispatch"]` | `lms-staging-tutor-video-dispatch` |
+| `module.tutor_video.aws_iam_role_policy.execution` | `lms-staging-tutor-video-execution:processor-execution` |
+| `module.tutor_video.aws_iam_role_policy.cache` | `lms-staging-tutor-video-cache:prepared-output-recovery` |
+| `module.tutor_video.aws_iam_role_policy.app_files` | `lms-staging-tutor-video-dispatch:app-files` |
+| `module.tutor_video.aws_iam_role_policy.app_permissions` | `lms-staging-tutor-video-dispatch:app-permissions` |
+| `module.tutor_video.aws_iam_role_policy.dispatch` | `lms-staging-tutor-video-dispatch:tutor-video-dispatch` |
+| `module.tutor_video.aws_s3_bucket.cache` | `lms-staging-tutor-video-cache-824892928722` |
+| `module.tutor_video.aws_s3_bucket_public_access_block.cache` | Same bucket name |
+| `module.tutor_video.aws_s3_bucket_ownership_controls.cache` | Same bucket name |
+| `module.tutor_video.aws_s3_bucket_server_side_encryption_configuration.cache` | Same bucket name |
+| `module.tutor_video.aws_s3_bucket_policy.cache` | Same bucket name |
+| `module.tutor_video.aws_s3_bucket_lifecycle_configuration.cache` | Same bucket name |
+| `module.tutor_video.aws_ecs_task_definition.baseline` | `arn:aws:ecs:eu-west-2:824892928722:task-definition/lms-staging-tutor-video:6` |
 | `aws_ecs_task_definition.session_worker[0]` | `arn:aws:ecs:eu-west-2:824892928722:task-definition/lms-staging-session-worker:17` |
 
 The final import count depends on the authoritative state: the worker address
@@ -107,7 +107,7 @@ Do not use CLI state editing or register a revision as a workaround.
    ```sh
    terraform init -input=false -lockfile=readonly
    terraform workspace select london
-   terraform fmt -check worker.tf tutor_video.tf iam.tf storage.tf
+   terraform fmt -check -recursive
    terraform validate
    terraform plan -out=tutor-video-drift.tfplan
    ```

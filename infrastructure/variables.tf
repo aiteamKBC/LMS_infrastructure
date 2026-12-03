@@ -205,6 +205,18 @@ variable "headroom_tasks" {
   default     = 2
 }
 
+variable "headroom_task_overrides" {
+  description = "Spare tasks per API (api name => tasks) instead of headroom_tasks; 0 = no headroom policy for that API"
+  type        = map(number)
+  # quiz and enrolment get ~0-13 requests a minute and run on their own all day
+  # (day-api has no target group slot left): 1 spare keeps them at 1 task when
+  # idle instead of 3 (3 Dec 2026)
+  default = {
+    quiz_api      = 1
+    enrolment_api = 1
+  }
+}
+
 variable "busy_concurrency" {
   description = "Average requests in progress per worker at which a task counts as busy for headroom_tasks (1 = every worker always handling a request)"
   type        = number
@@ -223,9 +235,10 @@ variable "daytime_min_counts" {
     # Same as their night minimum: listing them gives them the morning/evening
     # schedule, which is what sets min_capacity (Terraform leaves it alone)
     engagement_api = 3
-    enrolment_api  = 3
-    quiz_api       = 3
-    coach_api      = 3
+    # 1 since 2 Dec 2026: busiest minute 13 (quiz) / 8 (enrolment) requests
+    enrolment_api = 1
+    quiz_api      = 1
+    coach_api     = 3
   }
 }
 
@@ -256,16 +269,19 @@ variable "service_sizes" {
   }))
   default = {
     # 8 workers x ~600 MB under load needs more than 4 GB (learner-api reached 98% of 4 GB at 5 workers)
-    learner_api    = { cpu = 2048, memory = 8192, workers = 8 }
-    login_api      = { cpu = 2048, memory = 8192, workers = 8 } # sign-in (password hashing) is CPU bound
-    curriculum_api = { cpu = 2048, memory = 8192, workers = 8 }
-    coach_api      = { cpu = 1024, memory = 3072, workers = 3 }
-    # 2 workers in 1 GB ran out of memory and workers died (502s) on 2026-11-05
-    engagement_api = { cpu = 1024, memory = 3072, workers = 3 }
-    enrolment_api  = { cpu = 1024, memory = 3072, workers = 3 }
-    quiz_api       = { cpu = 1024, memory = 3072, workers = 3 }
-    chat           = { cpu = 256, memory = 1024, workers = 1 }
-    audit_api      = { cpu = 512, memory = 1024, workers = 2 }
+    learner_api    = { cpu = 1024, memory = 8192, workers = 8 }
+    login_api      = { cpu = 2048, memory = 8192, workers = 8 } # sign-in (password hashing) is CPU bound: 1 vCPU made p50 0.04s -> 3.9s (2 Dec 2026), keep 2 vCPU
+    curriculum_api = { cpu = 1024, memory = 8192, workers = 8 }
+    coach_api      = { cpu = 1024, memory = 4096, workers = 3 }
+    # 2 workers in 1 GB ran out of memory and workers died (502s) on 2026-11-05;
+    # 3 workers in 3 GB still peaked at 86-94% every day (week to 1 Dec 2026)
+    engagement_api = { cpu = 1024, memory = 4096, workers = 3 }
+    # Right-sized 2 Dec 2026 from Friday peaks (6-27 Nov): vCPU halved where CPU p99
+    # was low; memory kept at or above Friday peak / 0.8; worker counts unchanged.
+    enrolment_api = { cpu = 512, memory = 2048, workers = 3 }
+    quiz_api      = { cpu = 512, memory = 3072, workers = 3 }
+    chat          = { cpu = 256, memory = 1024, workers = 1 }
+    audit_api     = { cpu = 512, memory = 1024, workers = 2 }
   }
 }
 
@@ -276,9 +292,9 @@ variable "service_min_counts" {
     login_api      = 2
     learner_api    = 2
     curriculum_api = 2
-    enrolment_api  = 3
+    enrolment_api  = 1 # 2 Dec 2026: busiest minute 8 requests; outside day-api's 5 slots
     engagement_api = 3
-    quiz_api       = 3
+    quiz_api       = 1 # 2 Dec 2026: busiest minute 13 requests; outside day-api's 5 slots
     coach_api      = 3
   }
 }
@@ -331,6 +347,12 @@ variable "app_secrets_version" {
   description = "Changes when app_secrets change (set by scripts/env_to_tfvars.py), to send the new values to AWS"
   type        = number
   default     = 1
+}
+
+variable "shared_slow_start" {
+  description = "Seconds a new task in a shared API's target group takes to get its full share of requests (ALB slow start, 30-900; 0 = off)"
+  type        = number
+  default     = 60
 }
 
 variable "lb_algorithm" {

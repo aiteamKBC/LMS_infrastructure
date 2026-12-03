@@ -26,6 +26,9 @@ resource "aws_security_group" "alb" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront" {
+  # Closed once CloudFront uses HTTPS (origin_https.tf, phase 3)
+  count = var.alb_http_open ? 1 : 0
+
   security_group_id = aws_security_group.alb.id
   description       = "HTTP from CloudFront edge locations"
   ip_protocol       = "tcp"
