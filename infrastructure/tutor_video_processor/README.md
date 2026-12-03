@@ -171,6 +171,21 @@ policy. Part selection and Coaches processing are outside this release.
 
 ## Application activation and recovery
 
+The caption-observability follow-up selects merged application PR #935,
+`7eb4e6555b7d5095333bc186b0fde9bfb0c8fc3c`, only after its normal CI/CD and
+running worker digest are verified. Expect an image-only processor replacement
+with `skip_destroy=true` retaining revision14 ACTIVE. Keep4096CPU,8192MiB,
+30GiB, X86_64, IAM, secrets, logging, command, network and six-job capacity.
+The existing London component state owns revision14; do not use the parent root
+or replay any earlier saved plan. The independent monitor clock remains disabled
+until its dedicated GitHub App authentication and reviewed activation are ready.
+
+Caption retries and legacy ready-reference text recovery are performed by the
+ordinary session worker, preserving playable GUIDs, original text and caption
+tracks. This release does not re-encode good recordings, approve held sources,
+generate missing text or change lecturer/crop policy. Activate only the exact
+Terraform-created ARN without adding review-recovery permissions.
+
 The PR #885 source release is `9f0c9b938830cbb429f76d1a77710ea9db22a47a`.
 Its processor adds safe code-failure diagnostics and stops repeating known
 TypeError/KeyError/AttributeError preparation faults until a reviewed new image
