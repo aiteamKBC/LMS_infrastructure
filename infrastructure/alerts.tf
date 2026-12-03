@@ -217,3 +217,36 @@ resource "aws_cloudwatch_metric_alarm" "ecs_tasks_missing" {
     }
   }
 }
+
+# A task's memory above memory_alarm_percent for 3 minutes in a row. Fargate
+# kills a container that reaches its memory limit (in-flight requests fail and
+# the service runs one task short until ECS replaces it). Maximum = the fullest
+# task, not the service average. Added 3 Dec 2026 after day-api reached 95% of
+# 8 GB during class hours.
+resource "aws_cloudwatch_metric_alarm" "ecs_memory_high" {
+  for_each = local.alarm_ecs_services
+
+  alarm_name          = "${local.name}-${each.value}-memory-high"
+  alarm_description   = "A ${each.value} task is above ${var.memory_alarm_percent}% of its memory for 3 minutes. At 100% Fargate kills it. Check the task's memory trend; raise the task memory or recycle workers."
+  namespace           = "AWS/ECS"
+  metric_name         = "MemoryUtilization"
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 3
+  datapoints_to_alarm = 3
+  threshold           = var.memory_alarm_percent
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching" # services at 0 tasks report nothing
+  dimensions = {
+    ClusterName = aws_ecs_cluster.main.name
+    ServiceName = each.value
+  }
+  alarm_actions = local.alert_actions
+  ok_actions    = local.alert_actions
+}
+
+variable "memory_alarm_percent" {
+  description = "Memory % of a task (fullest task in the service) that raises the memory-high alarm"
+  type        = number
+  default     = 85
+}
