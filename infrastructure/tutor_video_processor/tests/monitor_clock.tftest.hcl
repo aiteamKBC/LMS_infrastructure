@@ -108,7 +108,7 @@ run "default_london_activation_uses_verified_installation" {
     condition = (length(aws_lambda_function.video_monitor_clock) == 1 &&
       length(aws_secretsmanager_secret.video_monitor_clock) == 1 &&
       aws_lambda_function.video_monitor_clock[0].environment[0].variables.GITHUB_APP_ID == "Iv23liQDWlqNmGwrjtfH" &&
-      aws_lambda_function.video_monitor_clock[0].environment[0].variables.GITHUB_INSTALLATION_ID == "188566151")
+    aws_lambda_function.video_monitor_clock[0].environment[0].variables.GITHUB_INSTALLATION_ID == "188566151")
     error_message = "The London activation must select the verified dedicated App and installation."
   }
 }
