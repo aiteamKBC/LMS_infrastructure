@@ -53,7 +53,8 @@ export function createClock({readSecret, fetchImpl = fetch, now = () => Date.now
     const seconds = Math.floor(now() / 1000);
     if (!Number.isFinite(seconds)) fail('invalid_clock');
     if (!event || typeof event.scheduled_time !== 'string') fail('invalid_schedule_event');
-    const eventSeconds = timestamp(event.scheduled_time);
+    const eventSeconds = Date.parse(event.scheduled_time) / 1000;
+    if (!Number.isFinite(eventSeconds)) fail('invalid_schedule_event');
     if (eventSeconds > seconds + 120) fail('future_schedule_event');
     if (seconds - eventSeconds > 900) return {state: 'expired_tick'};
     if (!/^[1-9][0-9]*$/.test(config.installationId ?? '') ||
@@ -132,8 +133,16 @@ export function createClock({readSecret, fetchImpl = fetch, now = () => Date.now
     if (hasActive) return {state: 'already_active'};
     if (runs.some(run => run.conclusion === 'success' &&
         seconds - timestamp(run.updated_at) <= FRESH_SECONDS)) return {state: 'recent_success'};
-    await request(`/repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/dispatches`,
-      installation.token, {method: 'POST', body: {ref: 'main'}, expected: 204});
-    return {state: 'dispatched'};
+    const dispatched = await request(`/repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/dispatches`,
+      installation.token, {method: 'POST', body: {ref: 'main'}});
+    // The pinned 2026-03-10 API returns HTTP200 with the created run receipt.
+    if (!dispatched || typeof dispatched !== 'object' || Array.isArray(dispatched)) fail('invalid_dispatch_receipt');
+    const runId = dispatched.workflow_run_id;
+    if (!Number.isSafeInteger(runId) || runId < 1 ||
+        dispatched.run_url !== `${API}/repos/${REPOSITORY}/actions/runs/${runId}` ||
+        dispatched.html_url !== `https://github.com/${REPOSITORY}/actions/runs/${runId}`) {
+      fail('invalid_dispatch_receipt');
+    }
+    return {state: 'dispatched', run_id: runId};
   };
 }

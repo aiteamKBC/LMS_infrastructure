@@ -28,6 +28,13 @@ incident state limits repair/model work. List-then-dispatch is not an atomic
 lock: an at-least-once delivery/API race can enqueue an extra monitor run, but
 does not authorize duplicate media processing or bypass incident/model limits.
 
+The schedule input keeps `<aws.scheduler.scheduled-time>` literal in the raw
+JSON; Terraform `jsonencode` escapes its angle brackets and prevents Scheduler
+substitution. A guard checks both the wire token and decoded JSON. The pinned
+GitHub API `2026-03-10` returns HTTP200 and a run receipt when dispatching;
+the runtime validates the numeric run ID and both exact repository URLs before
+reporting success. See [GitHub's dispatch response contract](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event).
+
 The clock checks every 15 minutes; collection start times depend on freshness
 suppression and GitHub runners. **It is not a strict 15-minute collection or
 repair SLA.** A newer valid schedule tick retries after transient failures;
@@ -171,7 +178,7 @@ terraform validate -no-color
 terraform test -no-color -var=video_monitor_clock_package_path=E:/LMS_private/video-monitor-clock.zip
 ```
 
-Terraform's five guard tests use only a mocked AWS provider. The successful
+Terraform's six guard tests use only a mocked AWS provider. The successful
 activation case simulates apply into in-memory fake state so deferred version
 postconditions can execute; they make no AWS calls and do not use the live
 workspace's resource state. A normal `terraform apply` was not run.
