@@ -7,6 +7,11 @@ const {privateKey, publicKey} = generateKeyPairSync('rsa', {modulusLength: 2048}
 const privatePem = privateKey.export({format: 'pem', type: 'pkcs8'});
 const NOW = Date.parse('2026-12-02T06:00:00Z');
 const TOKEN = 'synthetic-installation-token-with-variable-length';
+const RUN_ID = 123456;
+const RECEIPT = {workflow_run_id: RUN_ID,
+  run_url: `https://api.github.com/repos/aiteamKBC/LMS_v2/actions/runs/${RUN_ID}`,
+  html_url: `https://github.com/aiteamKBC/LMS_v2/actions/runs/${RUN_ID}`};
+const DISPATCHED = {state: 'dispatched', run_id: RUN_ID};
 const iso = seconds => new Date(NOW + seconds * 1000).toISOString();
 const run = changes => ({id: 1, head_branch: 'main', head_repository: {id: 1339229648},
   status: 'completed', conclusion: 'success', created_at: iso(-900), updated_at: iso(-600), ...changes});
@@ -32,7 +37,8 @@ function fixture(options = {}) {
         return options.runResponse ?? Response.json({workflow_runs: options.runs ?? []});
       }
       assert.match(url, /^https:\/\/api\.github\.com\/repos\/aiteamKBC\/LMS_v2\/actions\/workflows\/video-worker-health\.yml\/dispatches$/);
-      return new Response(null, {status: options.dispatchStatus ?? 204});
+      if (options.dispatchStatus && options.dispatchStatus !== 200) return new Response(null, {status: options.dispatchStatus});
+      return Response.json(Object.hasOwn(options, 'dispatchReceipt') ? options.dispatchReceipt : RECEIPT);
     },
   });
   return {calls, invoke: (event = {scheduled_time: iso(0)}) => handler(event), secretReads: () => secretReads};
@@ -40,7 +46,7 @@ function fixture(options = {}) {
 
 test('dispatches only the fixed main workflow with a signed short-lived repository-scoped app token', async () => {
   const f = fixture();
-  assert.deepEqual(await f.invoke(), {state: 'dispatched'});
+  assert.deepEqual(await f.invoke(), DISPATCHED);
   assert.equal(f.calls.length, 3);
   const authorization = f.calls[0].headers.Authorization.slice(7);
   const [header, payload, signature] = authorization.split('.');
@@ -52,6 +58,7 @@ test('dispatches only the fixed main workflow with a signed short-lived reposito
   assert.deepEqual(JSON.parse(f.calls[0].body), {repository_ids: [1339229648], permissions: {actions: 'write'}});
   assert.deepEqual(JSON.parse(f.calls[2].body), {ref: 'main'});
   assert.equal(f.calls[2].headers.Authorization, `Bearer ${TOKEN}`);
+  assert.ok(f.calls.every(c => c.headers['X-GitHub-Api-Version'] === '2026-03-10'));
   assert.ok(f.calls.every(c => c.redirect === 'error' && c.signal instanceof AbortSignal));
 });
 
@@ -68,14 +75,14 @@ test('skips a just-completed success but retries a completed failure', async () 
   assert.deepEqual(await fresh.invoke(), {state: 'recent_success'});
   assert.equal(fresh.calls.length, 2);
   const failed = fixture({runs: [run({conclusion: 'failure', updated_at: iso(-30)})]});
-  assert.deepEqual(await failed.invoke(), {state: 'dispatched'});
+  assert.deepEqual(await failed.invoke(), DISPATCHED);
 });
 
 test('a recent native/fallback success suppresses extra work for ten minutes, then the clock dispatches', async () => {
   const fresh = fixture({runs: [run({updated_at: iso(-600)})]});
   assert.deepEqual(await fresh.invoke(), {state: 'recent_success'});
   const old = fixture({runs: [run({updated_at: iso(-601)})]});
-  assert.deepEqual(await old.invoke(), {state: 'dispatched'});
+  assert.deepEqual(await old.invoke(), DISPATCHED);
 });
 
 test('alarms for a stalled active run rather than creating a duplicate backlog', async () => {
@@ -113,7 +120,7 @@ for (const status of ['queued','pending','requested','waiting','in_progress']) {
 
 test('a full healthy history uses only five bounded old-status searches before dispatch', async () => {
   const f=fixture({runs:Array.from({length:10},(_,i)=>run({id:i+1,updated_at:iso(-601)}))});
-  assert.deepEqual(await f.invoke(),{state:'dispatched'});
+  assert.deepEqual(await f.invoke(), DISPATCHED);
   assert.equal(f.calls.length,8);
 });
 
@@ -127,7 +134,7 @@ test('an invalid filtered old-status response fails rather than hiding a stalled
 test('ignores a foreign repository or branch when deciding whether this monitor is active', async () => {
   const f = fixture({runs: [run({status: 'queued', head_repository: {id: 7}}),
     run({status: 'queued', head_branch: 'feature/not-main'})]});
-  assert.deepEqual(await f.invoke(), {state: 'dispatched'});
+  assert.deepEqual(await f.invoke(), DISPATCHED);
 });
 
 test('drops expired scheduler retries before reading any key or requesting anything', async () => {
@@ -153,7 +160,7 @@ test('rejects invalid app identity before accessing secrets', async () => {
 
 test('accepts a GitHub client ID as JWT issuer', async () => {
   const f = fixture({config: {appId: 'Iv23li.SyntheticClientId'}});
-  assert.deepEqual(await f.invoke(), {state: 'dispatched'});
+  assert.deepEqual(await f.invoke(), DISPATCHED);
 });
 
 for (const options of [{secretError: true}, {secret: 'invalid JSON'}, {secret: '{"private_key":"invalid pem"}'}]) {
@@ -178,6 +185,25 @@ test('transport failures and failed dispatches are not reported as success', asy
   await assert.rejects(fixture({transportError: true}).invoke(), {code: 'github_transport_failure'});
   await assert.rejects(fixture({dispatchStatus: 503}).invoke(), {code: 'github_request_failed'});
 });
+
+test('rejects an unexpanded Scheduler context token before any key or API read', async () => {
+  const f = fixture();
+  await assert.rejects(f.invoke({scheduled_time: '<aws.scheduler.scheduled-time>'}), {code: 'invalid_schedule_event'});
+  assert.equal(f.secretReads(), 0);
+  assert.equal(f.calls.length, 0);
+});
+
+test('does not treat the obsolete empty HTTP204 dispatch response as a 2026 run receipt', async () => {
+  await assert.rejects(fixture({dispatchStatus: 204}).invoke(), {code: 'github_request_failed'});
+});
+
+for (const dispatchReceipt of [null, [], 'malformed', {}, {...RECEIPT, workflow_run_id: 0}, {...RECEIPT, workflow_run_id: 1.5},
+  {...RECEIPT, run_url: 'https://api.github.com/repos/other/repo/actions/runs/123456'},
+  {...RECEIPT, html_url: 'https://example.invalid/123456'}]) {
+  test(`rejects a dispatch receipt without the exact fixed-repository run binding: ${JSON.stringify(dispatchReceipt)}`, async () => {
+    await assert.rejects(fixture({dispatchReceipt}).invoke(), {code: 'invalid_dispatch_receipt'});
+  });
+}
 
 test('rejects overprivileged or expired installation tokens', async () => {
   for (const options of [{permissions: {actions: 'write', contents: 'write'}}, {expirySeconds: 30}]) {

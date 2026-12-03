@@ -113,6 +113,16 @@ run "default_london_activation_uses_verified_installation" {
   }
 }
 
+run "scheduler_context_token_remains_literal_in_wire_json" {
+  command = plan
+  assert {
+    condition = (strcontains(aws_scheduler_schedule.video_monitor_clock[0].target[0].input, "<aws.scheduler.scheduled-time>") &&
+      !strcontains(aws_scheduler_schedule.video_monitor_clock[0].target[0].input, "\\u003c") &&
+    jsondecode(aws_scheduler_schedule.video_monitor_clock[0].target[0].input).scheduled_time == "<aws.scheduler.scheduled-time>")
+    error_message = "Scheduler must see the literal context token, not JSON-escaped angle brackets."
+  }
+}
+
 run "reject_activation_without_current_key_version" {
   command = plan
   variables {

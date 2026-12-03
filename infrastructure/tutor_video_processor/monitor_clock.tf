@@ -218,7 +218,9 @@ resource "aws_scheduler_schedule" "video_monitor_clock" {
   target {
     arn      = aws_lambda_function.video_monitor_clock[0].arn
     role_arn = aws_iam_role.video_monitor_clock_schedule[0].arn
-    input    = jsonencode({ scheduled_time = "<aws.scheduler.scheduled-time>" })
+    # Keep the context token literal: jsonencode escapes < and >, preventing
+    # Scheduler's raw-template substitution before Lambda receives the JSON.
+    input = "{\"scheduled_time\":\"<aws.scheduler.scheduled-time>\"}"
     retry_policy {
       maximum_event_age_in_seconds = 900
       maximum_retry_attempts       = 2
