@@ -304,13 +304,13 @@ variable "day_api_enabled" {
 }
 
 variable "day_size" {
-  description = "day-api task size. 2 vCPU: sign-in (password hashing) is CPU bound (1 vCPU made login p50 0.04s -> 3.9s, 2 Dec 2026). 8 GB: the biggest day-api task used 4.9 GB on its first class day (3 Dec 2026), so 8 GB leaves ~40% headroom (was 10 GB)"
+  description = "day-api task size. 2 vCPU: sign-in (password hashing) is CPU bound (1 vCPU made login p50 0.04s -> 3.9s, 2 Dec 2026). 10 GB: memory grows through the day (8 workers); on 8 GB a task reached 94% by 14:10 on 3 Dec 2026, so 8 GB is too tight"
   type = object({
     cpu     = number
     memory  = number
     workers = number
   })
-  default = { cpu = 2048, memory = 8192, workers = 8 }
+  default = { cpu = 2048, memory = 10240, workers = 8 }
 }
 
 variable "day_min_tasks" {
