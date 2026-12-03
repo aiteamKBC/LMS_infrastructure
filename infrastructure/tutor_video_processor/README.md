@@ -1,9 +1,9 @@
 # Tutor video processor revisions
 
-The optional independent repair-monitor timer is documented in
-[MONITOR_CLOCK.md](MONITOR_CLOCK.md). Its defaults are disabled and do not change
-the processor, worker, reader role, or current AWS resources. Live activation
-requires a dedicated GitHub App and a separately reviewed plan.
+The independent repair-monitor timer is documented in
+[MONITOR_CLOCK.md](MONITOR_CLOCK.md). Its current defaults reflect the
+reviewed live activation using the dedicated GitHub App. Processor image
+updates must leave the clock, reader role and existing media resources unchanged.
 
 This Terraform root owns processor revisions created after the imported revision
 6 baseline, including the existing `BUNNY_STREAM_API_KEY` reference and the
@@ -23,19 +23,17 @@ cache-retry protection and #865 explicit attendance aliases for eligible lecture
 Those aliases require an operator selection and directory/member validation;
 additional Microsoft emails are never automatically trusted. No mutable staging
 image tag is used for this task.
-The current default selects merged main
-`942a984c362b728f83fbe7aa236a2b8ff70506e0`, including reviewed video PR #931
-and subsequent course-file recovery PR #934. PR #934 leaves the video code
-unchanged. This release includes the earlier worker/camera
-repairs and adds exact-primary teaching grants despite legacy administrative
-rows, separately verified lecturer tiles, four-tile/16:10 layouts, and explicit
-forward request/receipt compatibility. Source frames/FPS and participant exclusion
-remain mandatory. Its normal main CI/CD must pass before applying the immutable
-image. Reviewed silent standalone openings use source-bound journals and ordinary
-worker publication; they are explicitly excluded, never falsely marked ready.
-Optional missing-camera diagnoses are enabled only after the matching reader and
-worker release. Identity/layout fixes still require review; the existing narrow
-numeric-retry automatic merge policy is unchanged.
+The current default selects merged application PR #940,
+`f5924f62b883526e845aaa6983a8b6647ba53c55`. In addition to the existing
+camera, layout, source-frame and caption-observability protections, it fixes
+false unpublished diagnoses for exact legacy Azure-backed Bunny projections
+and bounds retries for text currently absent from Microsoft. Caption-reference
+wake-ups and journal writes preserve concurrent scope updates. No source text
+is generated and no different recording part can supply a missing transcript.
+Normal CI/CD and the running worker digest must be verified before applying
+this immutable image. Camera selection, participant exclusion, FPS, quality,
+routing and the existing limited automatic merge policy remain unchanged.
+
 The processor alone receives `TUTOR_VIDEO_ALLOW_SHARED_CONTENT_FACES=true`.
 In this explicit allow mode, the processor skips slide face scans whose result
 cannot change the decision. Camera identity checks and layout/participant-pixel
@@ -171,14 +169,14 @@ policy. Part selection and Coaches processing are outside this release.
 
 ## Application activation and recovery
 
-The caption-observability follow-up selects merged application PR #935,
-`7eb4e6555b7d5095333bc186b0fde9bfb0c8fc3c`, only after its normal CI/CD and
-running worker digest are verified. Expect an image-only processor replacement
-with `skip_destroy=true` retaining revision14 ACTIVE. Keep4096CPU,8192MiB,
-30GiB, X86_64, IAM, secrets, logging, command, network and six-job capacity.
-The existing London component state owns revision14; do not use the parent root
-or replay any earlier saved plan. The independent monitor clock is activated
-separately using its verified dedicated App and reviewed activation receipt.
+The PR #940 follow-up expects an image-only processor replacement:
+**1 to add, 0 to change, 1 to destroy**, with `skip_destroy=true` retaining
+revision 15 ACTIVE. Use the existing scoped London state with its retained
+lineage; never replay an earlier saved plan or use the parent root. Keep
+4096 CPU, 8192 MiB, 30 GiB, X86_64, roles, secrets, logging, command, network
+and six-job capacity identical. All clock and reader resources must be
+no-ops. Activate only the exact Terraform-created ARN after reviewed apply
+and a no-drift plan; preserve the original activation timestamp and holds.
 
 Caption retries and legacy ready-reference text recovery are performed by the
 ordinary session worker, preserving playable GUIDs, original text and caption
