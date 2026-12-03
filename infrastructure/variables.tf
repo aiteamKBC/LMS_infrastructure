@@ -260,8 +260,9 @@ variable "service_sizes" {
     login_api      = { cpu = 2048, memory = 8192, workers = 8 } # sign-in (password hashing) is CPU bound
     curriculum_api = { cpu = 2048, memory = 8192, workers = 8 }
     coach_api      = { cpu = 1024, memory = 3072, workers = 3 }
-    # 2 workers in 1 GB ran out of memory and workers died (502s) on 2026-11-05
-    engagement_api = { cpu = 1024, memory = 3072, workers = 3 }
+    # 2 workers in 1 GB ran out of memory and workers died (502s) on 2026-11-05;
+    # 3 workers in 3 GB still peaked at 86-94% every day (week to 1 Dec 2026)
+    engagement_api = { cpu = 1024, memory = 4096, workers = 3 }
     enrolment_api  = { cpu = 1024, memory = 3072, workers = 3 }
     quiz_api       = { cpu = 1024, memory = 3072, workers = 3 }
     chat           = { cpu = 256, memory = 1024, workers = 1 }

@@ -48,7 +48,7 @@ resource "aws_ecs_task_definition" "night" {
     portMappings = [{ containerPort = local.night_port, protocol = "tcp" }]
 
     environment = [
-      for k, v in merge(local.app_environment, {
+      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, {
         PORT                = tostring(local.night_port)
         WEB_CONCURRENCY     = tostring(var.night_size.workers)
         LOAD_METRIC_SERVICE = "night-api"
@@ -56,10 +56,10 @@ resource "aws_ecs_task_definition" "night" {
       { name = k, value = v }
     ]
 
-    secrets = [
+    secrets = concat([
       for k in local.app_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ]
+    ], local.evidrise_export_secrets) # evidrise_export.tf
 
     logConfiguration = {
       logDriver = "awslogs"
@@ -133,7 +133,8 @@ resource "aws_appautoscaling_target" "night" {
   max_capacity       = var.night_max_tasks
 
   lifecycle {
-    ignore_changes = [min_capacity]
+    # Scheduled actions own min/max capacity (night/day switch)
+    ignore_changes = [min_capacity, max_capacity]
   }
 }
 

@@ -120,7 +120,7 @@ resource "aws_ecs_task_definition" "api" {
 
   runtime_platform {
     operating_system_family = "LINUX"
-    cpu_architecture        = "X86_64" # the image is built for linux/amd64
+    cpu_architecture        = lookup(var.service_cpu_architecture, each.key, "X86_64") # graviton.tf
   }
 
   container_definitions = jsonencode([{
@@ -131,7 +131,7 @@ resource "aws_ecs_task_definition" "api" {
     portMappings = [{ containerPort = each.value.port, protocol = "tcp" }]
 
     environment = [
-      for k, v in merge(local.app_environment, {
+      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, {
         PORT            = tostring(each.value.port)
         WEB_CONCURRENCY = tostring(try(var.service_sizes[each.key].workers, var.web_workers))
         # Turns on the 10-second load metric (backend config/load_metric.py)
@@ -141,10 +141,10 @@ resource "aws_ecs_task_definition" "api" {
     ]
 
     # Each key of the JSON secret becomes an environment variable
-    secrets = [
+    secrets = concat([
       for k in local.app_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ]
+    ], contains(local.evidrise_export_services, each.key) ? local.evidrise_export_secrets : []) # evidrise_export.tf
 
     logConfiguration = {
       logDriver = "awslogs"

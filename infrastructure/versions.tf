@@ -11,12 +11,16 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+    # Zips the Neon monitor and canary code (external_health.tf)
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.7"
+    }
   }
 
-  # State is local and git-ignored: the London stack uses the "london"
-  # workspace (terraform.tfstate.d/london/); the default workspace holds the
-  # old Stockholm stack in the previous account. Move it to an S3 backend
-  # before more than one person runs Terraform.
+  # State is in S3 (backend.tf): locked during plan/apply and versioned.
+  # The London stack uses the "london" workspace; "default" holds the old
+  # Stockholm stack from the previous account (history only).
 }
 
 provider "aws" {
@@ -27,6 +31,8 @@ provider "aws" {
       Project     = var.project
       Environment = var.environment
       ManagedBy   = "terraform"
+      Owner       = var.owner
+      CostCentre  = var.cost_centre
     }
   }
 }
@@ -42,6 +48,8 @@ provider "aws" {
       Project     = var.project
       Environment = var.environment
       ManagedBy   = "terraform"
+      Owner       = var.owner
+      CostCentre  = var.cost_centre
     }
   }
 }

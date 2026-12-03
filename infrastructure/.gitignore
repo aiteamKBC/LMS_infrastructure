@@ -1,6 +1,9 @@
 # Provider downloads
 .terraform/
 
+# Zips built by archive_file (external_health.tf)
+.build/
+
 # Python helper bytecode
 __pycache__/
 *.pyc
