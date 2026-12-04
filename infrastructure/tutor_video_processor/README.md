@@ -23,7 +23,13 @@ cache-retry protection and #865 explicit attendance aliases for eligible lecture
 Those aliases require an operator selection and directory/member validation;
 additional Microsoft emails are never automatically trusted. No mutable staging
 image tag is used for this task.
-The current default selects merged application PR #940,
+The current default selects merged application PR #953,
+`89147cbdd8731196e3f0497a2aec24228638dcb5`. It confirms the first face reference using consistent observations
+and supports recording-scoped administrator confirmation of visiting teachers
+and their exact reconnect identities. Existing face thresholds and participant
+privacy checks remain enforced.
+
+The previous application PR #940 release,
 `f5924f62b883526e845aaa6983a8b6647ba53c55`. In addition to the existing
 camera, layout, source-frame and caption-observability protections, it fixes
 false unpublished diagnoses for exact legacy Azure-backed Bunny projections
