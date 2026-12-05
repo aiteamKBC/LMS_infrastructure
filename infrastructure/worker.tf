@@ -212,10 +212,13 @@ resource "aws_ecs_task_definition" "session_worker" {
   execution_role_arn       = aws_iam_role.task_execution.arn
   task_role_arn            = module.tutor_video.dispatch_role_arn
 
+  # A change registers a new revision and keeps the old one registered
+  # (skip_destroy), so the revision adopted from the live tutor-video runtime
+  # is never deregistered. This replaced prevent_destroy (V2 step D1), which
+  # blocked every change, including the shared app_environment.
+  skip_destroy = true
+
   lifecycle {
-    # An older revision in the existing state must not be replaced during
-    # adoption. Resolve its state binding in review before any apply.
-    prevent_destroy = true
     precondition {
       condition     = terraform.workspace == "london" && var.aws_region == "eu-west-2" && local.name == "lms-staging"
       error_message = "Tutor-video adoption is restricted to the existing london staging stack in eu-west-2."
