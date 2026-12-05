@@ -11,7 +11,7 @@
 variable "ecr_immutable_tags" {
   description = "Make backend image tags immutable, except var.image_tag and last-good"
   type        = bool
-  default     = false
+  default     = true
 }
 
 resource "aws_ecr_repository" "backend" {
