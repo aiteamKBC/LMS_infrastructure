@@ -43,7 +43,7 @@ resource "aws_ecs_task_definition" "day" {
     cpu_architecture        = "X86_64"
   }
 
-  container_definitions = jsonencode([{
+  container_definitions = jsonencode(concat([{
     name      = "app"
     image     = local.app_image
     essential = true
@@ -51,7 +51,7 @@ resource "aws_ecs_task_definition" "day" {
     portMappings = [{ containerPort = local.night_port, protocol = "tcp" }]
 
     environment = [
-      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, {
+      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, lookup(local.otel_app_environment, "day-api", {}), {
         PORT                = tostring(local.night_port)
         WEB_CONCURRENCY     = tostring(var.day_size.workers)
         LOAD_METRIC_SERVICE = "day-api"
@@ -75,7 +75,7 @@ resource "aws_ecs_task_definition" "day" {
     }
 
     stopTimeout = 60
-  }])
+  }], lookup(local.otel_sidecars, "day-api", []))) # tracing.tf
 }
 
 resource "aws_ecs_service" "day" {

@@ -123,7 +123,7 @@ resource "aws_ecs_task_definition" "api" {
     cpu_architecture        = lookup(var.service_cpu_architecture, each.key, "X86_64") # graviton.tf
   }
 
-  container_definitions = jsonencode([{
+  container_definitions = jsonencode(concat([{
     name      = "app"
     image     = local.app_image
     essential = true
@@ -131,7 +131,7 @@ resource "aws_ecs_task_definition" "api" {
     portMappings = [{ containerPort = each.value.port, protocol = "tcp" }]
 
     environment = [
-      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, {
+      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, lookup(local.otel_app_environment, replace(each.key, "_", "-"), {}), {
         PORT            = tostring(each.value.port)
         WEB_CONCURRENCY = tostring(try(var.service_sizes[each.key].workers, var.web_workers))
         # Turns on the 10-second load metric (backend config/load_metric.py)
@@ -157,7 +157,7 @@ resource "aws_ecs_task_definition" "api" {
 
     # Time for open requests/WebSockets to finish after ECS asks Daphne to stop
     stopTimeout = 60
-  }])
+  }], lookup(local.otel_sidecars, replace(each.key, "_", "-"), []))) # tracing.tf
 }
 
 resource "aws_ecs_service" "api" {

@@ -24,13 +24,18 @@ resource "aws_cloudwatch_log_metric_filter" "pending_migrations" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "pending_migrations" {
-  alarm_name          = "${local.name}-pending-migrations"
-  alarm_description   = "A web container started with unapplied database migrations. Find the list with Logs Insights: filter @message like /PENDING_MIGRATIONS/. Review and apply them deliberately."
-  namespace           = "LMS/Deploy"
-  metric_name         = aws_cloudwatch_log_metric_filter.pending_migrations.metric_transformation[0].name
-  statistic           = "Sum"
-  period              = 300
-  evaluation_periods  = 1
+  alarm_name        = "${local.name}-pending-migrations"
+  alarm_description = "A web container started with unapplied database migrations in the last 24 hours (it goes back to OK 24 h after the last report). Find the list with Logs Insights: filter @message like /PENDING_MIGRATIONS/. Review and apply them deliberately."
+  namespace         = "LMS/Deploy"
+  metric_name       = aws_cloudwatch_log_metric_filter.pending_migrations.metric_transformation[0].name
+  statistic         = "Sum"
+  # Stays in ALARM while any container reported pending migrations in the
+  # last 24 hours, so it emails once per problem. With 5-minute evaluation it
+  # flipped ALARM/OK on every task start (45 times in the week to 5 Dec 2026,
+  # while the same 7 migrations stayed pending).
+  period              = 3600
+  evaluation_periods  = 24
+  datapoints_to_alarm = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
   threshold           = 1
   treat_missing_data  = "notBreaching"

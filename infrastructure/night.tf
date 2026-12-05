@@ -40,7 +40,7 @@ resource "aws_ecs_task_definition" "night" {
     cpu_architecture        = "X86_64"
   }
 
-  container_definitions = jsonencode([{
+  container_definitions = jsonencode(concat([{
     name      = "app"
     image     = local.app_image
     essential = true
@@ -48,10 +48,14 @@ resource "aws_ecs_task_definition" "night" {
     portMappings = [{ containerPort = local.night_port, protocol = "tcp" }]
 
     environment = [
-      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, {
+      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, lookup(local.otel_app_environment, "night-api", {}), {
         PORT                = tostring(local.night_port)
         WEB_CONCURRENCY     = tostring(var.night_size.workers)
         LOAD_METRIC_SERVICE = "night-api"
+        # /health/ answers 503 for this long after the container starts, so
+        # the load balancer sends no traffic while the workers start up
+        # (config/health.py in the app; ignored by app images without it)
+        HEALTH_READY_AFTER_SECONDS = tostring(var.night_ready_after_seconds)
       }) :
       { name = k, value = v }
     ]
@@ -71,7 +75,7 @@ resource "aws_ecs_task_definition" "night" {
     }
 
     stopTimeout = 60
-  }])
+  }], lookup(local.otel_sidecars, "night-api", []))) # tracing.tf
 }
 
 resource "aws_ecs_service" "night" {
@@ -103,7 +107,9 @@ resource "aws_ecs_service" "night" {
     }
   }
 
-  health_check_grace_period_seconds  = 60
+  # Longer than the start-up hold (night_ready_after_seconds), or ECS would
+  # replace a task for failing health checks while it is still starting
+  health_check_grace_period_seconds  = var.night_ready_after_seconds + 90
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200
   availability_zone_rebalancing      = "ENABLED"
@@ -157,8 +163,16 @@ resource "aws_appautoscaling_policy" "night_cpu" {
   }
 }
 
-# Same burst rule as the day services: CPU over burst_cpu_threshold for a
-# minute adds burst_step tasks at once
+# Burst rule: CPU over burst_cpu_threshold adds burst_step tasks at once,
+# but only while requests are really queuing (night_burst_min_concurrency
+# in progress per worker) for 2 minutes in a row. Without that gate the rule
+# fired on start-up CPU, not load: every evening at 19:45 the 2 new tasks
+# boot at 100% CPU for ~2 minutes with almost no requests, the rule added 6,
+# their own boot added 4 more, and night-api sat at 8-12 idle tasks for over
+# an hour (2-4 Dec 2026). A curriculum cache rebuild on 3 Dec 21:56 did the
+# same (96% CPU, 0.03 requests per worker). CPU that is not request load is
+# still covered by target tracking (night_cpu), which adds tasks in
+# proportion after ~3 minutes.
 resource "aws_appautoscaling_policy" "night_burst" {
   count = local.night_enabled && var.burst_scale_out ? 1 : 0
 
@@ -183,19 +197,48 @@ resource "aws_cloudwatch_metric_alarm" "night_burst" {
   count = local.night_enabled && var.burst_scale_out ? 1 : 0
 
   alarm_name          = "${local.name}-night-api-cpu-burst"
-  alarm_description   = "CPU above ${var.burst_cpu_threshold}% for a minute: add ${var.burst_step} tasks"
-  namespace           = "AWS/ECS"
-  metric_name         = "CPUUtilization"
-  statistic           = "Average"
-  period              = 60
-  evaluation_periods  = 1
+  alarm_description   = "CPU above ${var.burst_cpu_threshold}% with over ${var.night_burst_min_concurrency} requests in progress per worker, for 2 minutes: add ${var.burst_step} tasks. Start-up CPU (no requests) does not count."
+  evaluation_periods  = 2
+  datapoints_to_alarm = 2
   threshold           = var.burst_cpu_threshold
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
-  dimensions = {
-    ClusterName = aws_ecs_cluster.main.name
-    ServiceName = aws_ecs_service.night[0].name
+
+  # CPU counts only while requests are queuing; otherwise 0
+  metric_query {
+    id          = "busy"
+    expression  = "IF(FILL(conc, 0) > ${var.night_burst_min_concurrency}, cpu, 0)"
+    label       = "night-api CPU while requests are queuing"
+    return_data = true
   }
+
+  metric_query {
+    id = "cpu"
+    metric {
+      namespace   = "AWS/ECS"
+      metric_name = "CPUUtilization"
+      period      = 60
+      stat        = "Average"
+      dimensions = {
+        ClusterName = aws_ecs_cluster.main.name
+        ServiceName = aws_ecs_service.night[0].name
+      }
+    }
+  }
+
+  metric_query {
+    id = "conc"
+    metric {
+      namespace   = "LMS/App"
+      metric_name = "ConcurrentRequests"
+      period      = 60
+      stat        = "Average"
+      dimensions = {
+        Service = "night-api"
+      }
+    }
+  }
+
   alarm_actions = [aws_appautoscaling_policy.night_burst[0].arn]
 }
 
@@ -306,6 +349,18 @@ variable "night_max_tasks" {
   description = "Most night-api tasks auto scaling may add"
   type        = number
   default     = 12
+}
+
+variable "night_ready_after_seconds" {
+  description = "Seconds after a night-api task starts before it takes traffic. On 1 vCPU its 8 workers load Django and warm the curriculum cache at 100% CPU for ~2 minutes; requests sent in that time waited 18-49 s (p95, 19:45-19:48, 2-4 Dec 2026). day-api still serves until 20:00, so the 19:45 start loses nothing. 0 = take traffic as soon as the server answers"
+  type        = number
+  default     = 150
+}
+
+variable "night_burst_min_concurrency" {
+  description = "Requests in progress per worker (LMS/App ConcurrentRequests) above which night-api's CPU burst rule may fire. Start-up and cache rebuilds stay below 0.25 (2-4 Dec 2026)."
+  type        = number
+  default     = 0.5
 }
 
 variable "night_api_start" {

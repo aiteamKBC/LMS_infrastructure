@@ -1,0 +1,46 @@
+# ADOT collector config for traced services (tracing.tf). The app sends every
+# span here; tail sampling keeps errors, requests over 2 s and 5% of the
+# rest, and sends them to X-Ray. Checked with ADOT v0.51.0 on 5 Dec 2026.
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:13133
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4318
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 200
+    spike_limit_mib: 50
+  tail_sampling:
+    decision_wait: 10s
+    num_traces: 20000
+    expected_new_traces_per_sec: 50
+    policies:
+      - name: errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: slow
+        type: latency
+        latency:
+          threshold_ms: 2000
+      - name: sample
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: 5
+  batch:
+    timeout: 5s
+exporters:
+  awsxray:
+    region: ${region}
+    indexed_attributes: [lms.api]
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, tail_sampling, batch]
+      exporters: [awsxray]
