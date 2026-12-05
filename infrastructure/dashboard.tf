@@ -43,12 +43,12 @@ locals {
 
     # ---- KPIs (M9 step 36, OPS-8): numbers cover the whole time range picked ----
     { type = "text", x = 0, y = 6, width = 24, height = 2, properties = {
-    markdown = "### KPIs and targets\n**p95** under 2 s for every service (alarm level), goal under 1 s · **5xx** under 0.1% · **password sign-ins OK** above 90% · **active learners**: compare with the same weekday last week · **cost per active learner**: lower every month · **weekly-plan database stage** p95 under 500 ms (step 34). Tiles cover the whole time range you pick." } },
+    markdown = "### KPIs and targets\n**p95** under 2 s for every service (alarm level), goal under 1 s · **5xx** under 0.1% · **availability** 99.5% or more in term (C1) · **password sign-ins OK** above 90% · **active learners**: compare with the same weekday last week · **cost per active learner**: lower every month · **weekly-plan database stage** p95 under 500 ms (step 34). Tiles cover the whole time range you pick." } },
     { type = "metric", x = 0, y = 8, width = 7, height = 5, properties = {
       title = "p95 response time, s (whole range)", region = var.aws_region, view = "singleValue", setPeriodToTimeRange = true, stat = "p95", period = 300,
     metrics = [for k, d in local.tg_metric : concat(["AWS/ApplicationELB", "TargetResponseTime"], d, [{ label = replace(k, "_", "-") }])] } },
     { type = "metric", x = 7, y = 8, width = 7, height = 5, properties = {
-      title = "5xx rate, % (whole range)", region = var.aws_region, view = "singleValue", setPeriodToTimeRange = true, stat = "Sum", period = 300,
+      title = "5xx rate and availability, % (whole range)", region = var.aws_region, view = "singleValue", setPeriodToTimeRange = true, stat = "Sum", period = 300,
       metrics = concat(
         [for k, d in local.tg_metric : concat(["AWS/ApplicationELB", "HTTPCode_Target_5XX_Count"], d, [{ id = "e_${k}", visible = false }])],
         [for k, d in local.tg_metric : concat(["AWS/ApplicationELB", "RequestCount"], d, [{ id = "r_${k}", visible = false }])],
@@ -57,6 +57,10 @@ locals {
           ["AWS/ApplicationELB", "HTTPCode_Target_5XX_Count", "LoadBalancer", local.dash_lb, { id = "e_all", visible = false }],
           ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", local.dash_lb, { id = "r_all", visible = false }],
           [{ expression = "100 * FILL(e_all, 0) / r_all", id = "x_all", label = "all services" }],
+          # Availability (C1 target 99.5% in term): requests answered without
+          # a 5xx from the app or from the load balancer itself (no healthy task)
+          ["AWS/ApplicationELB", "HTTPCode_ELB_5XX_Count", "LoadBalancer", local.dash_lb, { id = "l_all", visible = false }],
+          [{ expression = "100 - 100 * (FILL(e_all, 0) + FILL(l_all, 0)) / r_all", id = "avail", label = "availability %" }],
     ]) } },
     { type = "metric", x = 14, y = 8, width = 5, height = 5, properties = {
       title = "Sign-in (whole range)", region = var.aws_region, view = "singleValue", setPeriodToTimeRange = true, stat = "Sum", period = 300,
