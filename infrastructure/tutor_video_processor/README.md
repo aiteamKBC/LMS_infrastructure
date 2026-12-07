@@ -23,8 +23,18 @@ cache-retry protection and #865 explicit attendance aliases for eligible lecture
 Those aliases require an operator selection and directory/member validation;
 additional Microsoft emails are never automatically trusted. No mutable staging
 image tag is used for this task.
-The current default selects merged application PR #953,
-`89147cbdd8731196e3f0497a2aec24228638dcb5`. It confirms the first face reference using consistent observations
+The current default selects merged application PR #976,
+`c2becc5856dff5cd2dfb5d8ed9b2009804b83e60`. It adds a reviewed wide-presentation
+profile bound to one source hash, recording scope and exact processor. This is
+not a global fallback for unknown frames: the trusted teaching presenter's name,
+face-free main pane and independently verified teacher-camera crop are required.
+Participant tiles and camera-name overlays remain excluded. Activate recovery
+only after normal application CI/CD, the image-only Terraform plan and the
+recording-scoped layout review pass. Resources, roles, private network, monitor
+clock and existing shared-content policy are unchanged.
+
+The previous application PR #953,
+`89147cbdd8731196e3f0497a2aec24228638dcb5`, confirms the first face reference using consistent observations
 and supports recording-scoped administrator confirmation of visiting teachers
 and their exact reconnect identities. Existing face thresholds and participant
 privacy checks remain enforced.
