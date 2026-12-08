@@ -185,21 +185,60 @@ resource "aws_appautoscaling_policy" "day_burst" {
 resource "aws_cloudwatch_metric_alarm" "day_burst" {
   count = local.day_enabled && var.burst_scale_out ? 1 : 0
 
+  # CPU counts only while requests are in progress (as night-api, night.tf).
+  # On 7 Dec 2026 day-api went 2 -> 6 tasks four times at 61-72% CPU with
+  # only 0.05-0.22 requests per worker: background work and the new tasks'
+  # own start-up CPU, so the added tasks sat idle. The real spike of 4 Dec
+  # (99% CPU) had 0.29-0.41 requests per worker and still fires.
   alarm_name          = "${local.name}-day-api-cpu-burst"
-  alarm_description   = "CPU above ${var.burst_cpu_threshold}% for a minute: add ${var.day_burst_step} tasks"
-  namespace           = "AWS/ECS"
-  metric_name         = "CPUUtilization"
-  statistic           = "Average"
-  period              = 60
-  evaluation_periods  = 1
+  alarm_description   = "CPU above ${var.burst_cpu_threshold}% with over ${var.day_burst_min_concurrency} requests in progress per worker, for 2 minutes: add ${var.day_burst_step} tasks. CPU without requests (start-up, background work) does not count."
+  evaluation_periods  = 2
+  datapoints_to_alarm = 2
   threshold           = var.burst_cpu_threshold
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
-  dimensions = {
-    ClusterName = aws_ecs_cluster.main.name
-    ServiceName = aws_ecs_service.day[0].name
+
+  metric_query {
+    id          = "busy"
+    expression  = "IF(FILL(conc, 0) > ${var.day_burst_min_concurrency}, cpu, 0)"
+    label       = "day-api CPU while requests are in progress"
+    return_data = true
   }
+
+  metric_query {
+    id = "cpu"
+    metric {
+      namespace   = "AWS/ECS"
+      metric_name = "CPUUtilization"
+      period      = 60
+      stat        = "Average"
+      dimensions = {
+        ClusterName = aws_ecs_cluster.main.name
+        ServiceName = aws_ecs_service.day[0].name
+      }
+    }
+  }
+
+  metric_query {
+    id = "conc"
+    metric {
+      namespace   = "LMS/App"
+      metric_name = "ConcurrentRequests"
+      period      = 60
+      stat        = "Average"
+      dimensions = {
+        Service = "day-api"
+      }
+    }
+  }
+
   alarm_actions = [aws_appautoscaling_policy.day_burst[0].arn]
+}
+
+variable "day_burst_min_concurrency" {
+  description = "Requests in progress per worker (LMS/App ConcurrentRequests) above which day-api's CPU burst rule may fire. Real load on 4 Dec 2026 reached 0.29-0.41; false bursts on 7 Dec stayed at or below 0.22."
+  type        = number
+  default     = 0.25
 }
 
 resource "aws_cloudwatch_metric_alarm" "day_fast" {
