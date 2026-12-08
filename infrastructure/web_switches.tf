@@ -19,8 +19,13 @@
 locals {
   web_switches = {
     # 4 background threads per web process (calendar, evidence x2, attendance)
-    # that run coaching-recording jobs; they start when a request queues a job
-    COACH_RECORDINGS_AUTOMATIC = "true"
+    # that run coaching-recording jobs; they start when a request queues a job.
+    # "false" since 8 Dec 2026: the coach-jobs task (coach_jobs.tf) runs them.
+    COACH_RECORDINGS_AUTOMATIC = "false"
+
+    # Coach Activities snapshot worker thread in each web process (same move
+    # to coach-jobs; needs LMS_v2 with the COACH_ACTIVITY_PLAN_WORKER_ENABLED setting)
+    COACH_ACTIVITY_PLAN_WORKER_ENABLED = "false"
 
     # 30-second loop per web process that creates quality tickets for
     # feedback responses (starts on the first /engagement_api/feedback/ request)
