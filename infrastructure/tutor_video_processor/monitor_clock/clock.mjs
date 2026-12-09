@@ -118,7 +118,22 @@ export function createClock({readSecret, fetchImpl = fetch, now = () => Date.now
       }));
       runs.push(...older.flat());
     }
+    // GitHub can leave a run "queued" forever with no jobs: it never ran and
+    // can be neither cancelled nor deleted (run 47900020562, 7 Dec 2026, made
+    // this clock fail every tick for 38 hours). A stalled run with no jobs is
+    // such a ghost: skip it and log its id. A stalled run that has jobs is a
+    // real stall and still fails, so the alarm still fires.
+    async function isGhost(run) {
+      if (!Number.isSafeInteger(run.id) || run.id < 1) fail('invalid_run_list');
+      const jobs = await request(`/repos/${REPOSITORY}/actions/runs/${run.id}/jobs?per_page=1`,
+        installation.token);
+      if (!Number.isSafeInteger(jobs?.total_count) || jobs.total_count < 0 || !Array.isArray(jobs.jobs)) {
+        fail('invalid_job_list');
+      }
+      return jobs.total_count === 0 && jobs.jobs.length === 0;
+    }
     let hasActive = false;
+    const ignored = [];
     for (const run of runs) {
       const created = timestamp(run.created_at);
       if (timestamp(run.updated_at) > seconds + 120) fail('invalid_run_list');
@@ -126,13 +141,18 @@ export function createClock({readSecret, fetchImpl = fetch, now = () => Date.now
         fail('invalid_run_list');
       }
       if (run.status !== 'completed') {
-        if (seconds - created > STALLED_SECONDS) fail('monitor_run_stalled');
+        if (seconds - created > STALLED_SECONDS) {
+          if (!(await isGhost(run))) fail('monitor_run_stalled');
+          ignored.push(run.id);
+          continue;
+        }
         hasActive = true;
       }
     }
-    if (hasActive) return {state: 'already_active'};
+    const note = ignored.length ? {ignored_ghost_runs: ignored} : {};
+    if (hasActive) return {state: 'already_active', ...note};
     if (runs.some(run => run.conclusion === 'success' &&
-        seconds - timestamp(run.updated_at) <= FRESH_SECONDS)) return {state: 'recent_success'};
+        seconds - timestamp(run.updated_at) <= FRESH_SECONDS)) return {state: 'recent_success', ...note};
     const dispatched = await request(`/repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/dispatches`,
       installation.token, {method: 'POST', body: {ref: 'main'}});
     // The pinned 2026-03-10 API returns HTTP200 with the created run receipt.
@@ -143,6 +163,6 @@ export function createClock({readSecret, fetchImpl = fetch, now = () => Date.now
         dispatched.html_url !== `https://github.com/${REPOSITORY}/actions/runs/${runId}`) {
       fail('invalid_dispatch_receipt');
     }
-    return {state: 'dispatched', run_id: runId};
+    return {state: 'dispatched', run_id: runId, ...note};
   };
 }
