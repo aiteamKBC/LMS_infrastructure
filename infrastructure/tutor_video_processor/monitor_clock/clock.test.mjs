@@ -31,6 +31,12 @@ function fixture(options = {}) {
       if (options.httpStatus) return new Response('NEVER_EXPORT_RESPONSE_BODY', {status: options.httpStatus});
       if (url.includes('/access_tokens')) return Response.json({token: TOKEN,
         expires_at: iso(options.expirySeconds ?? 3600), permissions: options.permissions ?? {actions: 'write', metadata: 'read'}}, {status: 201});
+      if (url.includes('/jobs?')) {
+        calls.at(-1).jobs = true;
+        if (options.jobsResponse) return options.jobsResponse;
+        const count = options.jobCount ?? 1;
+        return Response.json({total_count: count, jobs: count ? [{id: 9, status: 'queued'}] : []});
+      }
       if (url.includes('/runs?')) {
         const status = new URL(url).searchParams.get('status');
         if (status) return options.stalledResponse ?? Response.json({workflow_runs: options.stalled?.[status] ?? []});
@@ -88,7 +94,8 @@ test('a recent native/fallback success suppresses extra work for ten minutes, th
 test('alarms for a stalled active run rather than creating a duplicate backlog', async () => {
   const f = fixture({runs: [run({status: 'in_progress', created_at: iso(-1900)})]});
   await assert.rejects(f.invoke(), {code: 'monitor_run_stalled'});
-  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls.length, 3);
+  assert.match(f.calls[2].url, /\/actions\/runs\/1\/jobs\?per_page=1$/);
 });
 
 test('a newer queued run cannot hide an older stalled run in either provider order', async () => {
@@ -97,7 +104,7 @@ test('a newer queued run cannot hide an older stalled run in either provider ord
   for (const runs of [[newer, older], [older, newer]]) {
     const f = fixture({runs});
     await assert.rejects(f.invoke(), {code: 'monitor_run_stalled'});
-    assert.equal(f.calls.length, 2);
+    assert.equal(f.calls.length, 3);
   }
 });
 
@@ -106,7 +113,7 @@ for (const status of ['queued','pending','requested','waiting','in_progress']) {
     const f = fixture({runs: Array.from({length:10}, (_,i) => run({id:i+1,status:'queued',created_at:iso(-60)})),
       stalled: {[status]: [run({status, conclusion:null, created_at:iso(-1900)})]}});
     await assert.rejects(f.invoke(), {code:'monitor_run_stalled'});
-    assert.equal(f.calls.length,7);
+    assert.equal(f.calls.length,8);
     const searches=f.calls.filter(call => new URL(call.url).searchParams.has('status'));
     assert.equal(searches.length,5);
     for (const call of searches) {
@@ -224,4 +231,36 @@ test('malformed, future and oversized run lists fail without dispatch', async ()
     await assert.rejects(f.invoke(), ClockError);
     assert.equal(f.calls.length, 2);
   }
+});
+
+test('skips a stalled ghost run that has no jobs and dispatches as normal, logging its id', async () => {
+  const ghost = run({id: 47900020562, status: 'queued', conclusion: null, created_at: iso(-130000), updated_at: iso(-130000)});
+  const f = fixture({runs: [ghost], jobCount: 0});
+  assert.deepEqual(await f.invoke(), {...DISPATCHED, ignored_ghost_runs: [47900020562]});
+  assert.equal(f.calls.filter(call => call.jobs).length, 1);
+});
+
+test('a ghost run buried beyond the first ten results does not block a healthy history', async () => {
+  const f = fixture({runs: Array.from({length:10},(_,i)=>run({id:i+1,updated_at:iso(-601)})), jobCount: 0,
+    stalled: {queued: [run({id: 77, status: 'queued', conclusion: null, created_at: iso(-130000)})]}});
+  assert.deepEqual(await f.invoke(), {...DISPATCHED, ignored_ghost_runs: [77]});
+});
+
+test('a ghost run does not hide a newer active run or a recent success', async () => {
+  const ghost = run({id: 5, status: 'queued', conclusion: null, created_at: iso(-130000)});
+  const active = fixture({runs: [run({id: 6, status: 'in_progress', conclusion: null, created_at: iso(-60)}), ghost], jobCount: 0});
+  assert.deepEqual(await active.invoke(), {state: 'already_active', ignored_ghost_runs: [5]});
+  const fresh = fixture({runs: [run({id: 6, updated_at: iso(-30)}), ghost], jobCount: 0});
+  assert.deepEqual(await fresh.invoke(), {state: 'recent_success', ignored_ghost_runs: [5]});
+});
+
+test('a stalled run with jobs still alarms, and a bad job list fails without dispatch', async () => {
+  for (const options of [{jobCount: 1}, {jobsResponse: Response.json({})},
+    {jobsResponse: Response.json({total_count: -1, jobs: []})}, {jobsResponse: new Response('x')}]) {
+    const f = fixture({runs: [run({status: 'queued', conclusion: null, created_at: iso(-1900)})], ...options});
+    await assert.rejects(f.invoke(), ClockError);
+    assert.ok(f.calls.every(call => !call.url.endsWith('/dispatches')));
+  }
+  const badId = fixture({runs: [run({id: 'x', status: 'queued', conclusion: null, created_at: iso(-1900)})], jobCount: 0});
+  await assert.rejects(badId.invoke(), {code: 'invalid_run_list'});
 });
