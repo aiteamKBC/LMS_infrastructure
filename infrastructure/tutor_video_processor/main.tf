@@ -30,9 +30,9 @@ data "aws_secretsmanager_secret" "app" {
 variable "release_commit" {
   description = "Exact merged main commit whose normal CI/CD release has passed."
   type        = string
-  default     = "a04891988d2637a161a56ce61b8b46e2cd484ec2"
+  default     = null
   validation {
-    condition     = can(regex("^[a-f0-9]{40}$", var.release_commit))
+    condition     = var.release_commit == null || can(regex("^[a-f0-9]{40}$", var.release_commit))
     error_message = "Select an exact reviewed release commit, never a mutable staging tag."
   }
 }
@@ -43,9 +43,21 @@ variable "allow_shared_content_faces" {
   default     = true
 }
 
+locals {
+  protected_releases = jsondecode(file("${path.module}/protected_releases.json"))
+  selected_release   = coalesce(var.release_commit, local.protected_releases.active)
+}
+
 data "aws_ecr_image" "release" {
   repository_name = "lms-staging-backend"
-  image_tag       = var.release_commit
+  image_tag       = local.selected_release
+
+  lifecycle {
+    precondition {
+      condition     = contains([local.protected_releases.active, local.protected_releases.rollback], local.selected_release)
+      error_message = "Pin this commit in the registry retention policy before selecting it for a processor."
+    }
+  }
 }
 
 locals {
