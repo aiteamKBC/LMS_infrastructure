@@ -20,6 +20,13 @@
 resource "aws_ecs_task_definition" "coach_jobs" {
   count = var.coach_jobs_enabled ? 1 : 0
 
+  # Keep the serving revision available until its replacement is registered.
+  skip_destroy = var.retain_service_revisions
+
+  lifecycle {
+    create_before_destroy = true
+  }
+
   family                   = "${local.name}-coach-jobs"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"

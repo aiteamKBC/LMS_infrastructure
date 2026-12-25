@@ -27,6 +27,13 @@ locals {
 resource "aws_ecs_task_definition" "night" {
   count = local.night_enabled ? 1 : 0
 
+  # Keep the serving revision available until its replacement is registered.
+  skip_destroy = var.retain_service_revisions
+
+  lifecycle {
+    create_before_destroy = true
+  }
+
   family                   = "${local.name}-night-api"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
