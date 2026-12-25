@@ -2,6 +2,15 @@
 
 These inputs default to the current schedule. Review the proposed Terraform plan on an up-to-date branch before activation. Check that no unrelated service, secret, processor or network change is included. Use the existing release process. No standalone infrastructure change activates Microsoft permissions or sends a meeting invite.
 
+## Notification credentials
+
+Keep credentials outside Git and outside the shared application version. Use separate labelled versions of the existing app secret for Graph and Quality, following the project export convention. Preserve the existing labels, especially AWSCURRENT. Only the secret operator should handle the values. A version ID scopes ECS injection, it does not create a separate IAM boundary.
+
+1. Validate the Graph version contains only LMS_GRAPH_CERTIFICATE_ID and LMS_GRAPH_CERTIFICATES with the matching active pair. Validate the separate Quality version contains only LMS_QUALITY_WEBHOOK_SECRET and matches the Help Desk sender. Verify the exact account, region, version labels and payloads privately before rollout. Terraform does not read these payloads.
+2. Set only the version IDs in the notification_secret_versions map under graph and quality. Never increment app_secrets_version for this operation. Existing shared-key configurations still work but a shared version change restarts unrelated tasks.
+3. Review the plan with both features off first. In the call pilot the certificate goes to the callback route, both shared web tasks and the two subscription jobs. The ticket key requires full wakeups and goes only to the ticket route and shared web tasks. Check the effective routes, including fallback. Reject unrelated resources or credential changes.
+4. For rotation, retain the preceding labelled versions for rollback. Include prior Graph decryption keys until in-flight deliveries have expired. Coordinate sender and receiver changes for Quality. Revert a failed rollout by restoring the previously verified IDs and flags through the reviewed release process.
+
 ## Independent controls
 
 | Input under `idle_efficiency` | Default | Trial | Stop the trial if |

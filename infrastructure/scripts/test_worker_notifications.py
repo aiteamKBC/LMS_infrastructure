@@ -17,7 +17,12 @@ def evaluate(*, source=SOURCE, expression=None, **variables):
         root = Path(folder)
         shutil.copyfile(source, root / source.name)
         (root / 'fixture.tf').write_text("""
-locals { session_worker_command = "legacy" }
+locals {
+  session_worker_command = "legacy"
+  notification_secret_arn = "test"
+  api_services = { for name, api in var.api_services : name => api if !contains(var.disabled_services, name) }
+}
+variable "disabled_services" { default = [] }
 variable "default_service" { default = "fallback" }
 variable "api_services" {
   default = {
@@ -92,6 +97,64 @@ class WorkerNotifications(unittest.TestCase):
         self.assertEqual(excluded(worker_notification_pilot=True), {'quiz_api', 'learner_api'})
         self.assertEqual(excluded(worker_notifications_enabled=True), set())
         self.assertEqual(excluded(worker_notification_pilot=True, worker_notifications_enabled=True), set())
+
+    def routing(self, **settings):
+        return evaluate(expression='jsonencode([local.api_notification_secrets,'
+                        'local.shared_notification_secrets,local.graph_secrets,local.call_configuration_valid])',
+                        **settings)
+
+    def test_credentials_stay_out_of_disabled_receivers_and_unrelated_apis(self):
+        shared = dict(CERTS, LMS_QUALITY_WEBHOOK_SECRET='synthetic')
+        web, both, jobs, _ = self.routing(app_secrets=shared)
+        self.assertFalse(any(web.values()) or both or jobs)
+        web, both, jobs, valid = self.routing(app_secrets=shared, worker_notification_pilot=True,
+                                              worker_call_events_enabled=True)
+        self.assertTrue(valid)
+        self.assertEqual([name for name, refs in web.items() if refs], ['curriculum_api'])
+        self.assertEqual(web['curriculum_api'], both)
+        self.assertEqual(jobs, both)
+        self.assertEqual({ref['name'] for ref in jobs}, set(CERTS))
+        self.assertTrue(all(ref['valueFrom'] == "test:" + ref['name'] + "::" for ref in jobs))
+
+    def test_version_pins_are_scoped_and_fallback_follows_listener_priority(self):
+        pins = {'graph': 'a' * 32, 'quality': 'b' * 32}
+        configuration = dict(notification_secret_versions=pins, worker_notifications_enabled=True,
+                             worker_call_events_enabled=True)
+        web, both, jobs, valid = self.routing(**configuration)
+        self.assertTrue(valid)
+        self.assertEqual(len(both), 3)
+        self.assertEqual(len(jobs), 2)
+        self.assertEqual(web['curriculum_api'], jobs)
+        self.assertEqual({ref['name'] for ref in jobs}, set(CERTS))
+        for ref in jobs:
+            self.assertEqual(ref['valueFrom'], 'test:' + ref['name'] + '::' + pins['graph'])
+        ticket = {'name': 'LMS_QUALITY_WEBHOOK_SECRET',
+                  'valueFrom': 'test:LMS_QUALITY_WEBHOOK_SECRET::' + pins['quality']}
+        self.assertEqual(web['fallback'], [ticket])
+        self.assertEqual(sorted(k for k, v in web.items() if v), ['curriculum_api', 'fallback'])
+        web, _, _, _ = self.routing(disabled_services=['curriculum_api'], **configuration)
+        self.assertEqual(web['other_callback'], jobs)
+        web, _, _, _ = self.routing(disabled_services=['curriculum_api', 'other_callback'], **configuration)
+        self.assertEqual(web['fallback'], both)
+        self.assertEqual([k for k, v in web.items() if v], ['fallback'])
+
+    def test_quality_can_rotate_alone_and_graph_never_leaks_to_ticket_route(self):
+        for version in ('b' * 32, 'c' * 32):
+            api = {'engagement': {'paths': ['/engagement_api/quality-?icket-*/']},
+                   'fallback': {'paths': ['/elsewhere/*']}}
+            web, both, jobs, valid = self.routing(api_services=api, worker_notifications_enabled=True,
+                                                  notification_secret_versions={'quality': version})
+            self.assertTrue(valid)
+            self.assertEqual(jobs, [])
+            self.assertEqual(web['fallback'], [])
+            self.assertEqual(web['engagement'], both)
+            self.assertEqual([ref['valueFrom'] for ref in both],
+                             ['test:LMS_QUALITY_WEBHOOK_SECRET::' + version])
+
+    def test_invalid_notification_version_ids_are_rejected(self):
+        for pins in ({'wrong': 'a' * 32}, {'graph': 'short'}, {'quality': 'a' * 32 + ':AWSCURRENT'}):
+            with self.assertRaisesRegex(AssertionError, 'Invalid value for variable'):
+                self.routing(notification_secret_versions=pins)
 
     def test_pilot_checks_graph_without_reducing_existing_recovery(self):
         command, env, keys, valid = evaluate(worker_notification_pilot=True, worker_call_events_enabled=True,

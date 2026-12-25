@@ -50,10 +50,10 @@ resource "aws_ecs_task_definition" "coach_jobs" {
       { name = k, value = v }
     ]
 
-    secrets = [
+    secrets = concat([
       for k in local.app_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ]
+    ], local.graph_secrets)
 
     logConfiguration = {
       logDriver = "awslogs"

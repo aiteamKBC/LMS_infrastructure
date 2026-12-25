@@ -63,7 +63,7 @@ resource "aws_ecs_task_definition" "night" {
     secrets = concat([
       for k in local.app_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ], local.evidrise_export_secrets) # evidrise_export.tf
+    ], local.shared_notification_secrets, local.evidrise_export_secrets) # evidrise_export.tf
 
     logConfiguration = {
       logDriver = "awslogs"

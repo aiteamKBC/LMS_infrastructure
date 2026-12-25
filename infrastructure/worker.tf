@@ -230,7 +230,7 @@ resource "aws_ecs_task_definition" "session_worker" {
     }
     precondition {
       condition     = local.call_configuration_valid
-      error_message = "Encrypted calls require pilot or notification mode and both Graph certificate secret keys."
+      error_message = "Encrypted calls require pilot or notification mode and a pinned Graph version or both certificate keys."
     }
   }
 
@@ -254,13 +254,13 @@ resource "aws_ecs_task_definition" "session_worker" {
     # inputs. Changing app_secrets locally must not replace this definition.
     environment = [for k, v in merge(local.app_environment, {
       WEB_CONCURRENCY              = "1"
-      APP_SECRETS_VERSION          = var.worker_call_events_enabled ? tostring(var.app_secrets_version) : "1754677119"
+      APP_SECRETS_VERSION          = var.worker_call_events_enabled && local.graph_version == "" ? tostring(var.app_secrets_version) : "1754677119"
       TUTOR_VIDEO_DISPATCH_ENABLED = "true"
     }) : { name = k, value = v }]
-    secrets = [
-      for k in concat(local.session_worker_secret_keys, local.call_secret_keys) :
+    secrets = concat([
+      for k in local.session_worker_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ]
+    ], local.graph_secrets)
 
     logConfiguration = {
       logDriver = "awslogs"
