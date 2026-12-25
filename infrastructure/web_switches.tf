@@ -16,8 +16,22 @@
 # tasks are replaced one by one). The session worker is not touched.
 # ------------------------------------------------------------
 
+# London already disables this schedule on every web task. A null input
+# represents a legacy definition during state-only adoption of rollback guards.
+variable "web_coach_effectiveness_email_schedule" {
+  type    = bool
+  default = false
+}
+
+variable "retain_service_revisions" {
+  type        = bool
+  default     = false
+  nullable    = false
+  description = "Preserve superseded web and coach task definitions during a coordinated rollout. Enable on the preceding revisions first."
+}
+
 locals {
-  web_switches = {
+  web_switches = merge({
     # 4 background threads per web process (calendar, evidence x2, attendance)
     # that run coaching-recording jobs; they start when a request queues a job.
     # "false" since 8 Dec 2026: the coach-jobs task (coach_jobs.tf) runs them.
@@ -40,5 +54,7 @@ locals {
 
     # Queue a background coach-dashboard rebuild after coaching data changes
     COACH_DASHBOARD_BACKGROUND_REFRESH_ENABLED = "true"
-  }
+    }, var.web_coach_effectiveness_email_schedule == null ? {} : {
+    COACH_EFFECTIVENESS_EMAIL_SCHEDULE = tostring(var.web_coach_effectiveness_email_schedule)
+  })
 }

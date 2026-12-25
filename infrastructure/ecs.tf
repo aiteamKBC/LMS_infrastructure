@@ -112,6 +112,13 @@ locals {
 resource "aws_ecs_task_definition" "api" {
   for_each = local.api_services
 
+  # Keep the serving revision available until its replacement is registered.
+  skip_destroy = var.retain_service_revisions
+
+  lifecycle {
+    create_before_destroy = true
+  }
+
   family                   = "${local.name}-${replace(each.key, "_", "-")}"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
