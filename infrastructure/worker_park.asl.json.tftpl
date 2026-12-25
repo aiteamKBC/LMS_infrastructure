@@ -1,0 +1,147 @@
+{
+  "StartAt": "Inspect",
+  "TimeoutSeconds": 1050,
+  "States": {
+    "Inspect": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:ecs:describeServices",
+      "Parameters": {
+        "Cluster": "${cluster}",
+        "Services": [
+          "${service}"
+        ]
+      },
+      "ResultPath": "$.snapshot",
+      "TimeoutSeconds": 5,
+      "Next": "Stable"
+    },
+    "Stable": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.snapshot.Services[0].Deployments[0].RolloutState",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.snapshot.Services[0].Deployments[0].RolloutState",
+              "StringEquals": "COMPLETED"
+            },
+            {
+              "Variable": "$.snapshot.Services[0].Deployments[1]",
+              "IsPresent": false
+            },
+            {
+              "Variable": "$.snapshot.Services[0].DesiredCount",
+              "NumericEquals": 1
+            },
+            {
+              "Variable": "$.snapshot.Services[0].RunningCount",
+              "NumericEquals": 1
+            },
+            {
+              "Variable": "$.snapshot.Services[0].PendingCount",
+              "NumericEquals": 0
+            }
+          ],
+          "Next": "Identify"
+        }
+      ],
+      "Default": "StayWarm"
+    },
+    "Identify": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:ecs:listTasks",
+      "Parameters": {
+        "Cluster": "${cluster}",
+        "ServiceName": "${service}"
+      },
+      "ResultPath": "$.live",
+      "TimeoutSeconds": 5,
+      "Next": "SameTask"
+    },
+    "SameTask": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.live.TaskArns[0]",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.live.TaskArns[1]",
+              "IsPresent": false
+            },
+            {
+              "Variable": "$.live.TaskArns[0]",
+              "StringEqualsPath": "$.task"
+            },
+            {
+              "Variable": "$.validUntil",
+              "TimestampGreaterThanPath": "$$.State.EnteredTime"
+            },
+            {
+              "Variable": "$.wakeAt",
+              "TimestampGreaterThanPath": "$.validUntil"
+            }
+          ],
+          "Next": "Park"
+        }
+      ],
+      "Default": "StayWarm"
+    },
+    "Park": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:ecs:updateService",
+      "Parameters": {
+        "Cluster": "${cluster}",
+        "Service": "${service}",
+        "DesiredCount": 0
+      },
+      "ResultPath": null,
+      "TimeoutSeconds": 8,
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": null,
+          "Next": "Recover"
+        }
+      ],
+      "Next": "Sleep"
+    },
+    "Sleep": {
+      "Type": "Wait",
+      "TimestampPath": "$.wakeAt",
+      "Next": "Recover"
+    },
+    "Recover": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:ecs:updateService",
+      "Parameters": {
+        "Cluster": "${cluster}",
+        "Service": "${service}",
+        "DesiredCount": 1
+      },
+      "ResultPath": null,
+      "TimeoutSeconds": 8,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "BackoffRate": 2,
+          "MaxAttempts": 3
+        }
+      ],
+      "End": true
+    },
+    "StayWarm": {
+      "Type": "Succeed"
+    }
+  }
+}

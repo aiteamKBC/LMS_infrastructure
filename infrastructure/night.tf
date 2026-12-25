@@ -159,7 +159,8 @@ resource "aws_appautoscaling_policy" "night_cpu" {
       predefined_metric_type = "ECSServiceAverageCPUUtilization"
     }
     scale_out_cooldown = 60
-    scale_in_cooldown  = 300
+    # Only additional capacity above the scheduled floor can retire earlier.
+    scale_in_cooldown = local.night_scale_in_sec
   }
 }
 

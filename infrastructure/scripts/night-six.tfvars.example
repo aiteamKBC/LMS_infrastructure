@@ -1,0 +1,7 @@
+# Explicit canary overlay, never auto-loaded. For the measured 1-vCPU London night service only.
+# Retain 8 GiB and the existing task floor for the first test. Compare against 8 workers.
+night_size = {
+  cpu     = 1024
+  memory  = 8192
+  workers = 6
+}

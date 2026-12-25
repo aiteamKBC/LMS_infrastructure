@@ -46,7 +46,7 @@ locals {
 
   # Plain (non-secret) settings, the same for every service. These take the
   # place of the same names in backend/.env (they are left out of the secret).
-  app_environment = {
+  app_environment = merge(local.notification_environment, local.idle_environment, local.capacity_environment, {
     DJANGO_DEBUG = "false"
 
     # Changes when app_secrets_version is raised, so every service restarts
@@ -97,7 +97,7 @@ locals {
     COACH_DASHBOARD_SNAPSHOT_SCHEDULE = "false"
     CATCHUP_REMINDERS_ENABLED         = "false"
     CHAT_DEMO_BOOTSTRAP_ENABLED       = "false"
-  }
+  })
 
   # Every key of the secret except those set above (key names aren't secret).
   # Only real variable names: anything else would be a piece of a value.
@@ -138,6 +138,7 @@ resource "aws_ecs_task_definition" "api" {
         LOAD_METRIC_SERVICE = replace(each.key, "_", "-")
       }) :
       { name = k, value = v }
+      if !contains(local.pilot_excluded_apis, each.key) || !contains(keys(local.notification_environment), k)
     ]
 
     # Each key of the JSON secret becomes an environment variable
