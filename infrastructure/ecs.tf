@@ -46,7 +46,7 @@ locals {
 
   # Plain (non-secret) settings, the same for every service. These take the
   # place of the same names in backend/.env (they are left out of the secret).
-  app_environment = {
+  app_environment = merge(local.notification_environment, local.idle_environment, local.capacity_environment, {
     DJANGO_DEBUG = "false"
 
     # Changes when app_secrets_version is raised, so every service restarts
@@ -97,14 +97,16 @@ locals {
     COACH_DASHBOARD_SNAPSHOT_SCHEDULE = "false"
     CATCHUP_REMINDERS_ENABLED         = "false"
     CHAT_DEMO_BOOTSTRAP_ENABLED       = "false"
-  }
+  })
 
-  # Every key of the secret except those set above (key names aren't secret).
+  # Notification credentials are added only to their consumers below.
   # Only real variable names: anything else would be a piece of a value.
   app_secret_keys = sort([
-    for k in setsubtract(nonsensitive(keys(var.app_secrets)), concat(keys(local.app_environment), ["PORT"])) :
+    for k in setsubtract(nonsensitive(keys(var.app_secrets)), concat(keys(local.app_environment), ["PORT"], local.notification_keys)) :
     k if can(regex("^[A-Za-z_][A-Za-z0-9_-]*$", k))
   ])
+
+  notification_secret_arn = aws_secretsmanager_secret.app.arn
 }
 
 resource "aws_ecs_task_definition" "api" {
@@ -138,13 +140,14 @@ resource "aws_ecs_task_definition" "api" {
         LOAD_METRIC_SERVICE = replace(each.key, "_", "-")
       }) :
       { name = k, value = v }
+      if !contains(local.pilot_excluded_apis, each.key) || !contains(keys(local.notification_environment), k)
     ]
 
-    # Each key of the JSON secret becomes an environment variable
+    # Include only the callback keys routed to this service.
     secrets = concat([
       for k in local.app_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ], contains(local.evidrise_export_services, each.key) ? local.evidrise_export_secrets : []) # evidrise_export.tf
+    ], local.api_notification_secrets[each.key], contains(local.evidrise_export_services, each.key) ? local.evidrise_export_secrets : []) # evidrise_export.tf
 
     logConfiguration = {
       logDriver = "awslogs"

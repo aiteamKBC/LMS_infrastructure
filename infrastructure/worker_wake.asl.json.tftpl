@@ -1,0 +1,69 @@
+{
+  "StartAt": "Wake",
+  "TimeoutSeconds": 160,
+  "States": {
+    "Wake": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:ecs:updateService",
+      "Parameters": {
+        "Cluster": "${cluster}",
+        "Service": "${service}",
+        "DesiredCount": 1
+      },
+      "ResultPath": null,
+      "TimeoutSeconds": 8,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "BackoffRate": 2,
+          "MaxAttempts": 3
+        }
+      ],
+      "Next": "FromWatchdog"
+    },
+    "CoverDrainRace": {
+      "Type": "Wait",
+      "Seconds": 40,
+      "Next": "ConfirmWake"
+    },
+    "ConfirmWake": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:ecs:updateService",
+      "Parameters": {
+        "Cluster": "${cluster}",
+        "Service": "${service}",
+        "DesiredCount": 1
+      },
+      "ResultPath": null,
+      "TimeoutSeconds": 8,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "BackoffRate": 2,
+          "MaxAttempts": 3
+        }
+      ],
+      "End": true
+    },
+    "FromWatchdog": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.scheduled",
+          "IsPresent": true,
+          "Next": "Done"
+        }
+      ],
+      "Default": "CoverDrainRace"
+    },
+    "Done": {
+      "Type": "Succeed"
+    }
+  }
+}

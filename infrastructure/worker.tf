@@ -4,7 +4,8 @@
 # requests. One task, no load balancer, same backend image and settings as
 # the API services.
 #
-# It runs `manage.py process_session_results --scheduled --limit 10` in a
+# The opt-in notification scheduler runs as PID 1 and handles SIGTERM.
+# By default it runs `manage.py process_session_results --scheduled --limit 10` in a
 # loop: one batch, then a pause of session_worker_pause_seconds, forever.
 # A failed batch (jobs needing retry) doesn't stop the loop; if the task
 # itself stops, ECS starts a new one.
@@ -227,6 +228,10 @@ resource "aws_ecs_task_definition" "session_worker" {
       condition     = var.session_worker_cpu != 1024 || var.session_worker_memory >= 2048
       error_message = "A 1024 CPU Fargate task requires at least 2048 MiB."
     }
+    precondition {
+      condition     = local.call_configuration_valid
+      error_message = "Encrypted calls require pilot or notification mode and a pinned Graph version or both certificate keys."
+    }
   }
 
   # Recordings that go to Azure are streamed through a temporary file
@@ -243,19 +248,19 @@ resource "aws_ecs_task_definition" "session_worker" {
     name      = "worker"
     image     = local.app_image
     essential = true
-    command   = ["sh", "-c", local.session_worker_command]
+    command   = local.session_command
 
     # Preserve revision 17's marker and references independently of API secret
     # inputs. Changing app_secrets locally must not replace this definition.
     environment = [for k, v in merge(local.app_environment, {
       WEB_CONCURRENCY              = "1"
-      APP_SECRETS_VERSION          = "1754677119"
+      APP_SECRETS_VERSION          = var.worker_call_events_enabled && local.graph_version == "" ? tostring(var.app_secrets_version) : "1754677119"
       TUTOR_VIDEO_DISPATCH_ENABLED = "true"
     }) : { name = k, value = v }]
-    secrets = [
+    secrets = concat([
       for k in local.session_worker_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ]
+    ], local.graph_secrets)
 
     logConfiguration = {
       logDriver = "awslogs"

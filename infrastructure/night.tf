@@ -63,7 +63,7 @@ resource "aws_ecs_task_definition" "night" {
     secrets = concat([
       for k in local.app_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ], local.evidrise_export_secrets) # evidrise_export.tf
+    ], local.shared_notification_secrets, local.evidrise_export_secrets) # evidrise_export.tf
 
     logConfiguration = {
       logDriver = "awslogs"
@@ -159,7 +159,8 @@ resource "aws_appautoscaling_policy" "night_cpu" {
       predefined_metric_type = "ECSServiceAverageCPUUtilization"
     }
     scale_out_cooldown = 60
-    scale_in_cooldown  = 300
+    # Only additional capacity above the scheduled floor can retire earlier.
+    scale_in_cooldown = local.night_scale_in_sec
   }
 }
 

@@ -17,12 +17,6 @@
 # The deploy restarts it with the other services (deploy.sh roll).
 # ------------------------------------------------------------
 
-variable "coach_jobs_enabled" {
-  description = "Run the coach background jobs in their own task (coach-jobs)"
-  type        = bool
-  default     = true
-}
-
 resource "aws_ecs_task_definition" "coach_jobs" {
   count = var.coach_jobs_enabled ? 1 : 0
 
@@ -32,7 +26,7 @@ resource "aws_ecs_task_definition" "coach_jobs" {
   cpu                      = 512
   memory                   = 1024
   execution_role_arn       = aws_iam_role.task_execution.arn
-  task_role_arn            = aws_iam_role.task.arn
+  task_role_arn            = var.coach_dedicated_role_enabled ? aws_iam_role.coach_worker[0].arn : aws_iam_role.task.arn
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -56,10 +50,10 @@ resource "aws_ecs_task_definition" "coach_jobs" {
       { name = k, value = v }
     ]
 
-    secrets = [
+    secrets = concat([
       for k in local.app_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ]
+    ], local.graph_secrets)
 
     logConfiguration = {
       logDriver = "awslogs"
@@ -101,5 +95,11 @@ resource "aws_ecs_service" "coach_jobs" {
 
   propagate_tags = "SERVICE"
 
-  depends_on = [aws_secretsmanager_secret_version.app, aws_ecs_cluster_capacity_providers.main]
+  depends_on = [
+    aws_secretsmanager_secret_version.app,
+    aws_ecs_cluster_capacity_providers.main,
+    aws_iam_role_policy.coach_app,
+    aws_iam_role_policy.coach_files,
+    aws_iam_role_policy.capacity_sender,
+  ]
 }

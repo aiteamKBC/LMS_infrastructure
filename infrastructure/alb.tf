@@ -55,13 +55,11 @@ resource "aws_lb_target_group" "api" {
   health_check {
     path    = var.health_check_path # answered by config/health.py
     matcher = "200"
-    # New tasks count as healthy after 2 checks 10 s apart (20 s instead of
-    # 60 s), which shortens every deploy. Removing a task still takes 6
-    # failed checks (60 s), so a task that is only busy under load isn't
-    # pulled out of service.
+    # Keep a nominal minute of failed checks. Wider intervals can delay
+    # recovery and make each transient failure count more, so stage separately.
     healthy_threshold   = 2
-    unhealthy_threshold = 6
-    interval            = 10
+    unhealthy_threshold = local.unhealthy_checks
+    interval            = local.health_interval
     timeout             = 5
   }
 
