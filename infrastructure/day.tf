@@ -58,7 +58,7 @@ resource "aws_ecs_task_definition" "day" {
     portMappings = [{ containerPort = local.night_port, protocol = "tcp" }]
 
     environment = [
-      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, lookup(local.otel_app_environment, "day-api", {}), {
+      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, lookup(local.otel_app_environment, "day-api", {}), local.messaging_environment, {
         PORT                = tostring(local.night_port)
         WEB_CONCURRENCY     = tostring(var.day_size.workers)
         LOAD_METRIC_SERVICE = "day-api"
@@ -70,7 +70,7 @@ resource "aws_ecs_task_definition" "day" {
     secrets = concat([
       for k in local.app_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ], local.shared_notification_secrets, local.evidrise_export_secrets) # evidrise_export.tf
+    ], local.shared_notification_secrets, local.evidrise_export_secrets, local.messaging_secrets) # evidrise_export.tf, messaging.tf
 
     logConfiguration = {
       logDriver = "awslogs"
@@ -129,7 +129,7 @@ resource "aws_ecs_service" "day" {
     ignore_changes = [desired_count]
   }
 
-  depends_on = [aws_lb_listener.http, aws_lb_listener_rule.api, aws_secretsmanager_secret_version.app, aws_ecs_cluster_capacity_providers.main]
+  depends_on = [aws_lb_listener.http, aws_lb_listener_rule.api, aws_secretsmanager_secret_version.app, aws_iam_role_policy.messaging_read_secret, aws_ecs_cluster_capacity_providers.main]
 }
 
 resource "aws_appautoscaling_target" "day" {

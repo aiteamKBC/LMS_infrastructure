@@ -140,7 +140,7 @@ resource "aws_ecs_task_definition" "api" {
     portMappings = [{ containerPort = each.value.port, protocol = "tcp" }]
 
     environment = [
-      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, lookup(local.otel_app_environment, replace(each.key, "_", "-"), {}), {
+      for k, v in merge(local.app_environment, local.request_limit_environment, local.web_switches, lookup(local.otel_app_environment, replace(each.key, "_", "-"), {}), contains(local.messaging_services, each.key) ? local.messaging_environment : {}, {
         PORT            = tostring(each.value.port)
         WEB_CONCURRENCY = tostring(try(var.service_sizes[each.key].workers, var.web_workers))
         # Turns on the 10-second load metric (backend config/load_metric.py)
@@ -154,7 +154,7 @@ resource "aws_ecs_task_definition" "api" {
     secrets = concat([
       for k in local.app_secret_keys :
       { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }
-    ], local.api_notification_secrets[each.key], contains(local.evidrise_export_services, each.key) ? local.evidrise_export_secrets : []) # evidrise_export.tf
+    ], local.api_notification_secrets[each.key], contains(local.evidrise_export_services, each.key) ? local.evidrise_export_secrets : [], contains(local.messaging_services, each.key) ? local.messaging_secrets : []) # evidrise_export.tf, messaging.tf
 
     logConfiguration = {
       logDriver = "awslogs"
@@ -235,5 +235,5 @@ resource "aws_ecs_service" "api" {
 
   # The target group must be attached to the listener, and the secret must
   # have values, before tasks start
-  depends_on = [aws_lb_listener.http, aws_lb_listener_rule.api, aws_secretsmanager_secret_version.app, aws_ecs_cluster_capacity_providers.main]
+  depends_on = [aws_lb_listener.http, aws_lb_listener_rule.api, aws_secretsmanager_secret_version.app, aws_iam_role_policy.messaging_read_secret, aws_ecs_cluster_capacity_providers.main]
 }
