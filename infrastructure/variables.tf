@@ -90,6 +90,26 @@ variable "backend_paths" {
   ]
 }
 
+variable "slow_backend_paths" {
+  description = "Backend path patterns that wait on an AI model, given slow_backend_read_timeout instead of 60 s. Must also match one of backend_paths."
+  type        = list(string)
+  default = [
+    # Coach marking: "Generate AI draft" (backend coach_api/ai_marking.py)
+    "/coach_api/coach/marking-queue/*/ai-feedback",
+  ]
+}
+
+variable "slow_backend_read_timeout" {
+  description = "Seconds CloudFront waits for slow_backend_paths. Above 60 needs the CloudFront quota 'Response timeout per origin' (L-AECE9FA7), 120 in this account."
+  type        = number
+  default     = 120
+
+  validation {
+    condition     = var.slow_backend_read_timeout >= 1 && var.slow_backend_read_timeout <= 180
+    error_message = "slow_backend_read_timeout must be between 1 and 180 seconds (CloudFront maximum)."
+  }
+}
+
 variable "disabled_services" {
   description = "APIs from api_services not deployed for now (no ECS service, target group or routing rule); their paths fall through to default_service, which runs the same Django app"
   type        = list(string)
