@@ -60,8 +60,9 @@ resource "aws_cloudfront_function" "spa_routes" {
 }
 
 locals {
-  s3_origin_id  = "frontend-s3"
-  alb_origin_id = "backend-alb"
+  s3_origin_id       = "frontend-s3"
+  alb_origin_id      = "backend-alb"
+  alb_slow_origin_id = "backend-alb-slow"
 }
 
 locals {
@@ -112,6 +113,30 @@ resource "aws_cloudfront_distribution" "main" {
     }
   }
 
+  # Same load balancer, longer wait: only for var.slow_backend_paths (requests
+  # that wait on an AI model). The load balancer already allows 300 s
+  # (alb.tf); 60 s here made CloudFront answer 504 to drafts still being written.
+  origin {
+    origin_id   = local.alb_slow_origin_id
+    domain_name = aws_lb.main.dns_name
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = var.origin_https ? "https-only" : "http-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+      origin_read_timeout    = var.slow_backend_read_timeout
+    }
+
+    dynamic "custom_header" {
+      for_each = var.origin_https ? [1] : []
+      content {
+        name  = "X-Origin-Verify"
+        value = var.origin_verify_secret
+      }
+    }
+  }
+
   # Everything not matched below: the React app
   default_cache_behavior {
     target_origin_id       = local.s3_origin_id
@@ -124,6 +149,22 @@ resource "aws_cloudfront_distribution" "main" {
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.spa_routes.arn
+    }
+  }
+
+  # Slow backend paths first: CloudFront uses the first matching behavior, and
+  # these also match "/coach_api/*" below. Otherwise identical to it.
+  dynamic "ordered_cache_behavior" {
+    for_each = var.slow_backend_paths
+    content {
+      path_pattern             = ordered_cache_behavior.value
+      target_origin_id         = local.alb_slow_origin_id
+      viewer_protocol_policy   = "redirect-to-https"
+      allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+      cached_methods           = ["GET", "HEAD"]
+      cache_policy_id          = data.aws_cloudfront_cache_policy.disabled.id
+      origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer.id
+      compress                 = true
     }
   }
 
