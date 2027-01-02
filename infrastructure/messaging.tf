@@ -10,8 +10,8 @@
 # Terraform version of LMS_v2 backend/messaging/deploy/appsync.yaml, with one
 # difference: AWS generates the secret and nobody sees or copies it.
 #
-# Chat is OFF until messaging_enabled = true. Creating AppSync does not turn
-# it on. To turn chat off again set messaging_enabled = false: messages stay
+# Chat is OFF until messaging_enabled = true, and then opens only to the
+# sign-ins in messaging_testers. Creating AppSync does not turn it on. To turn chat off again set messaging_enabled = false: messages stay
 # saved. Never reverse the app's messaging migration: that deletes them.
 # ------------------------------------------------------------
 
@@ -29,6 +29,8 @@ locals {
 
   messaging_environment = {
     MESSAGING_ENABLED                 = tostring(var.messaging_enabled)
+    MESSAGING_TESTERS                 = join(",", var.messaging_testers)
+    MESSAGING_FILES_ENABLED           = "0" # no virus scan for documents yet (LMS_v2 messaging/files.py)
     MESSAGING_REPORT_REVIEWERS        = join(",", var.messaging_report_reviewers)
     MESSAGING_APPSYNC_HOST            = aws_appsync_api.messaging.dns["HTTP"]
     MESSAGING_REALTIME_SECRET_VERSION = tostring(local.messaging_secret_version) # restarts tasks on a new secret
@@ -221,7 +223,7 @@ resource "aws_cloudwatch_metric_alarm" "messaging_authorizer" {
 # ---- Settings ----
 
 variable "messaging_enabled" {
-  description = "Turns chat on for EVERYONE who can use it (there is no per-group switch). The coach page also needs a frontend build with VITE_COACH_MESSAGING=true"
+  description = "Turns chat on, only for the sign-ins in messaging_testers"
   type        = bool
   default     = false
   nullable    = false
@@ -229,6 +231,19 @@ variable "messaging_enabled" {
   validation {
     condition     = !var.messaging_enabled || length(var.messaging_report_reviewers) > 0
     error_message = "Name at least one messaging_report_reviewers before turning chat on: otherwise nobody sees reported messages."
+  }
+}
+
+variable "messaging_testers" {
+  description = "Sign-in emails that can use chat during the trial; empty = nobody. Set them in a git-ignored .tfvars file: this repository is public"
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  # The app reads * as everyone, so it is refused here
+  validation {
+    condition     = alltrue([for e in var.messaging_testers : can(regex("^[^@,*\\s]+@[^@,*\\s]+$", e))])
+    error_message = "Each tester must be one email address. * (everyone) is not allowed during the trial."
   }
 }
 
